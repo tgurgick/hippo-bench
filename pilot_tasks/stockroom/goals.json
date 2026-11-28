@@ -1,0 +1,20 @@
+[
+  {
+    "id": "G-1",
+    "statement": "A stock count is never wrong after a crash mid-write or a failed command: the state on disk is always either what it was before the command or the complete result of it.",
+    "success_metric": "After any interrupted or rejected command, every on-hand count equals its value before the command; zero stocktake corrections are traced back to the tool.",
+    "rationale": "Pickers at Harrowgate Supply walk to a bin because the count says the stock is there. The state file is the only record, the warehouse PC loses power a few times a year, and a lost or half-applied update means a wasted trip or an oversold order."
+  },
+  {
+    "id": "G-2",
+    "statement": "Every unit can be accounted for: the on-hand count of any SKU can be explained, movement by movement, from the audit trail.",
+    "success_metric": "For every SKU, the audit deltas sum to the on-hand count, and every change to a count has an entry saying what happened and why.",
+    "rationale": "When a count is disputed the stock controller has to show the auditor where each unit went. A change with no trail is treated as shrinkage and written off."
+  },
+  {
+    "id": "G-3",
+    "statement": "Shift staff and the nightly reorder job can act on the output as it stands: what happened is unambiguous from the exit code and the output, and the reorder report can be sent to the supplier without rework.",
+    "success_metric": "A shell script can tell success, a rejected input and a refused movement apart without parsing prose, and the buyer places the reorder report's quantities unchanged.",
+    "rationale": "The reorder report is emailed to suppliers by a script at 02:00, and handheld scanners call the tool with nobody reading the terminal."
+  }
+]

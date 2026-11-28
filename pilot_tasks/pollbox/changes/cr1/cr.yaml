@@ -1,0 +1,29 @@
+id: cr1
+text: |
+  A change from Ferran Okoye, who chairs the survey group at Tolland Works Council.
+
+  We are throwing away too much. Last quarter a typo in one answer cost us the whole
+  response, forty times over. From now on an answer that is not allowed (an option the
+  question does not list, a scale answer out of range, too many choices) only voids
+  that one answer. The respondent's other answers still count, the response is
+  `counted`, not `rejected`, and for the voided question the respondent is treated as
+  not having answered. Because such a response is now acceptable, it also replaces an
+  earlier response from the same respondent like any other resubmission.
+
+  A response is still rejected outright when it has no respondent id, a bad timestamp
+  or, with `--weighted`, a bad weight.
+
+  So we can see how much is being voided: in the JSON report give every question a
+  `voided` key, the number of counted responses whose answer to it was voided (a plain
+  number of responses, even with `--weighted`). In the rejects file, add one line per
+  voided answer of a counted response, with the reason `voided:<question id>`; the
+  `bad_answer:<question id>` reason goes away. The text report stays exactly as it is.
+changed_fact_ids: ["F-005", "F-012", "F-013", "F-016", "F-019"]
+removed_test_ids:
+  - "test_pollbox.py::test_json_report_shape"
+  - "test_pollbox.py::test_unknown_option_rejects_response"
+  - "test_pollbox.py::test_scale_out_of_range_rejected"
+  - "test_pollbox.py::test_rejected_response_counts_nothing"
+  - "test_pollbox.py::test_too_many_choices_rejected"
+  - "test_pollbox.py::test_invalid_resubmission_does_not_replace_valid"
+  - "test_pollbox.py::test_rejects_file_lists_reasons"

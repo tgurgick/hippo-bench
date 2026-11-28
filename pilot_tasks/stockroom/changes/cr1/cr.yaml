@@ -1,0 +1,18 @@
+id: cr1
+text: |
+  Two changes from Odalys Brandt, the stock controller at Harrowgate Supply.
+
+  1. We keep getting reorder suggestions for lines we have dropped. Add
+     `discontinue --sku SKU` to mark a SKU as discontinued, and
+     `discontinue --sku SKU --undo` to reverse it. A discontinued SKU can still be
+     picked and adjusted, because we sell through what is left. Receiving it is refused
+     the same way an over-pick is: exit code 3 and a message containing `discontinued`.
+     It never appears on the reorder report. Keep the flag as `discontinued` (true or
+     false) on the SKU in the state file. State files written before this change have
+     no such key and must keep working.
+
+  2. Forced picks now need a reason. `pick --force` without a non-blank `--note` is a
+     validation error: exit code 2, a message containing `note required`, and nothing
+     changes.
+changed_fact_ids: ["F-008"]
+removed_test_ids: ["test_stockroom.py::test_forced_pick_goes_negative"]
