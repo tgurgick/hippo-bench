@@ -28,7 +28,8 @@ def command(
     problem = approval_problem(scenario)
     if problem:
         raise typer.BadParameter(f"{scenario} can't be used: {problem} (hippo scenario --approve)")
-    # Only the bundle directory is read here. The manifest and tests stay unopened.
+    # The approval check above hashes the scenario's files; from here on only the bundle
+    # directory is read, and only bundle text reaches the writer.
     bundles = {
         lv: read_bundle(scenario, lv) for lv in cfg.levels if bundle_dir(scenario, lv).is_dir()
     }

@@ -254,6 +254,15 @@ All entries below come from the pre-build design review on 2026-11-28. Entries m
 - **Ablation:** the tagger check runs before the fidelity gate, so no judge spend goes on a variant the tagger rejects. A variant that still fails is kept and flagged.
 - **Known weakness:** a fact whose own text contains "because" or "e.g." tags as that ingredient and can make its ablation unfixable.
 
+## D-038 · 2026-11-28 · numpy declared as a direct dependency (your call)
+- **Issue:** the analysis code imports numpy directly (bootstrap resampling, the mixed models, slopes). numpy is not on CLAUDE.md's dependency list, which says to ask before adding one.
+- **Decision:** declared in `pyproject.toml`. It was already installed as a requirement of pandas, scipy, statsmodels and matplotlib, so nothing new is downloaded.
+- **Rationale:** importing a package the project doesn't declare breaks if a transitive pin changes. If you'd rather not list it, those four uses can be rewritten on pandas and the standard library.
+
+## D-039 · 2026-11-28 · Python floor raised to 3.12.11
+- **Issue:** workspaces come out of the container as tar archives written by untrusted code, and are unpacked with `tarfile`'s "data" filter. Python 3.12.0–3.12.10 have known bypasses of that filter.
+- **Decision:** `requires-python = ">=3.12.11"`. Unpacking also drops any member the filter rejects and removes links that resolve outside the workspace.
+
 ---
 
 ## Open, not yet decided

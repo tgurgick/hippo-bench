@@ -194,6 +194,9 @@ def test_cell_swirl_needs_enough_standard_seeds():
     assert done["surface_divergence"] == 0.0
     assert done["swirl_status"] == "ok"
 
+    # A seed repeated across merged passes is one seed, not two.
+    repeated = cell_swirl(rows[:4] + rows[:1], "standard", 5)
+    assert repeated["outcome_divergence"] is None and "4 seeds" in repeated["swirl_status"]
     few = cell_swirl(rows[:4], "standard", 5)
     assert few["outcome_divergence"] is None and "4 seeds" in few["swirl_status"]
     tight = cell_swirl(rows, "tight", 5)

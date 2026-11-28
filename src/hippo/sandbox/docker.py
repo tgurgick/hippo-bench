@@ -30,6 +30,7 @@ from pathlib import Path
 from typing import Any
 
 from hippo.sandbox.base import ExecResult
+from hippo.sandbox.unpack import safe_unpack
 
 OUTPUT_LIMIT = 200_000
 
@@ -252,17 +253,8 @@ class DockerSandbox:
         stream, _ = self._container.get_archive(f"/{name}")
         buf = io.BytesIO(b"".join(stream))
         with tempfile.TemporaryDirectory() as tmp:
-            with tarfile.open(fileobj=buf) as tar:
-                # The archive is written by untrusted code: the "data" filter rejects
-                # absolute paths, links that escape, and device files.
-                # A member the filter rejects (an absolute symlink from a virtualenv,
-                # say) is left out; one bad member must not lose the whole workspace.
-                for member in tar:
-                    try:
-                        tar.extract(member, tmp, filter="data")
-                    except tarfile.FilterError:
-                        continue
-            shutil.copytree(Path(tmp) / name, host_dir, dirs_exist_ok=True, symlinks=True)
+            top = safe_unpack(buf, Path(tmp), name)
+            shutil.copytree(top, host_dir, dirs_exist_ok=True, symlinks=True)
 
     def close(self) -> None:
         try:

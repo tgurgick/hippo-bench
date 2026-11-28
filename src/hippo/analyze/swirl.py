@@ -73,10 +73,13 @@ def cell_swirl(rows: Sequence[Row], budget_profile: str, swirl_seeds: int = 5) -
     }
     if budget_profile != "standard":
         return out | {"swirl_status": "not computed: swirl uses standard-budget cells only"}
-    # Distinct seeds, not rows: merged passes can repeat a seed.
-    seeds = len({r.get("seed") for r in rows})
-    if seeds < swirl_seeds:
-        return out | {"swirl_status": f"not computed: {seeds} seeds, needs at least {swirl_seeds}"}
+    # One row per seed: merged passes can repeat a seed, and a seed paired with its own
+    # repeat would count as agreement.
+    rows = list({r.get("seed"): r for r in rows}.values())
+    if len(rows) < swirl_seeds:
+        return out | {
+            "swirl_status": f"not computed: {len(rows)} seeds, needs at least {swirl_seeds}"
+        }
     vectors = pass_vectors(rows)
     if not vectors[0]:
         return out | {"swirl_status": "not computed: no per-test results in these rows"}

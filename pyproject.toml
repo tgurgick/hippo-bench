@@ -3,7 +3,8 @@ name = "hippo-bench"
 version = "0.1.0"
 description = "Which words in a spec move the build, and which just win the meeting."
 readme = "README.md"
-requires-python = ">=3.12"
+# 3.12.11 fixes bypasses in tarfile's "data" filter, which unpacks untrusted workspaces.
+requires-python = ">=3.12.11"
 dependencies = [
     "typer>=0.12",
     "pydantic>=2.7",

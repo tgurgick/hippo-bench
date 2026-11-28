@@ -500,3 +500,23 @@ def test_scenario_command_prints_an_estimate_and_stops(tmp_path):
     assert paid.exit_code == 0 and "worst case $0." in paid.output
     assert "worst case $0.00" not in paid.output
     assert not any(tmp_path.iterdir())
+
+
+def test_scenario_command_refuses_the_local_sandbox_for_repo_sourced_tasks(tmp_path):
+    import shutil
+
+    import yaml
+
+    from hippo.cli import app
+
+    root = tmp_path / "task"
+    shutil.copytree(TOY, root)
+    meta = yaml.safe_load((root / "task.yaml").read_text())
+    meta |= {"repo_url": "https://example.invalid/ordex.git", "commit": "a" * 40}
+    (root / "task.yaml").write_text(yaml.safe_dump(meta))
+    args = ["scenario", f"path:{root}", "--recipes-dir", str(RECIPES), "--store", str(tmp_path)]
+    args += ["--recipe", str(RECIPES / "scenario_wrong_directive.yaml"), "--sandbox", "local"]
+    args += ["--judge", "mock:recover:ok", "--degrader", f"mock:degrade:{WRONG}"]
+    result = CliRunner().invoke(app, args)
+    assert result.exit_code != 0
+    assert "runs the reference on this machine" in " ".join(result.output.split())
