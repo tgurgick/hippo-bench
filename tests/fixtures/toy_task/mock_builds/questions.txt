@@ -1,0 +1,3 @@
+Which values are allowed for the status of an order, and what is the default status?
+What should happen when exporting if the store is missing or empty?
+Do names with commas need quoting?
