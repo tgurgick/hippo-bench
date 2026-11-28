@@ -1,0 +1,18 @@
+# End-to-end smoke run on the toy task in the real Docker sandbox, with the mock
+# provider standing in for the models. It costs nothing and needs no API key.
+#
+# The two "builders" are scripted: one writes a complete implementation, the other a
+# naive one that meets the stated must-facts but misses both goal-implied facts.
+name: toy
+tasks: ["path:tests/fixtures/toy_task"]
+formats: [raw_facts, classic_prd]
+interface_policy: verbatim_appendix
+renderer: {provider: mock, model: mock-echo}
+builders:
+  - {name: bare, provider: mock, model: "script:tests/fixtures/toy_task/reference"}
+  - {name: bare, provider: mock, model: "script:tests/fixtures/toy_task/mock_builds/partial"}
+seeds: 2
+budget: {max_turns: 20, max_output_tokens: 50000, max_wall_clock_s: 600, max_cost_usd: 1}
+max_cost_usd: 1
+snapshot_every_turns: 1
+sandbox: docker

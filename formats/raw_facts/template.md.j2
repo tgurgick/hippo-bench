@@ -1,0 +1,9 @@
+# Specification
+
+Goals: {% for g in goals %}{{ g.statement }}{% if not loop.last %} {% endif %}{% endfor %}
+
+
+{% for f in facts %}
+- [{{ f.priority }}] {{ f.statement }}{% if f.example %} Example: `{{ f.example.input }}` gives `{{ f.example.expected }}`.{% endif %}
+
+{% endfor %}

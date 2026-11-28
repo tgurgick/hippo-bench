@@ -1,0 +1,14 @@
+[
+  {
+    "id": "G-1",
+    "statement": "An export never loses or corrupts an order: what is in the store is exactly what lands in the file.",
+    "success_metric": "Zero orders differ between the store and any export produced from it.",
+    "rationale": "Finance reconciles from the exported file, so a missing or mangled row becomes a wrong ledger entry."
+  },
+  {
+    "id": "G-2",
+    "statement": "Operators can script the tool: every outcome is unambiguous from the exit code and the output.",
+    "success_metric": "A shell script can tell success, bad input and a broken store apart without parsing prose.",
+    "rationale": "The tool runs unattended in nightly jobs, where nobody is reading the terminal."
+  }
+]

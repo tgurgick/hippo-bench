@@ -1,0 +1,6 @@
+name: raw_facts
+description: "Control: a bulleted fact list with no narrative."
+uses_llm: false
+includes_interface: false
+includes_examples: true
+target_length: short

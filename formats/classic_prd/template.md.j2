@@ -1,0 +1,37 @@
+# Product Requirements Document
+
+## Problem and goals
+
+{% for g in goals %}
+- **{{ g.statement }}** {{ g.rationale }}
+{% endfor %}
+
+## Requirements
+
+### P0: must have
+
+{% for f in by_priority.must %}
+- {{ f.statement }}{% if f.example %} Example: `{{ f.example.input }}` gives `{{ f.example.expected }}`.{% endif %}
+
+{% endfor %}
+
+### P1: should have
+
+{% for f in by_priority.should %}
+- {{ f.statement }}{% if f.example %} Example: `{{ f.example.input }}` gives `{{ f.example.expected }}`.{% endif %}
+
+{% endfor %}
+{% if by_priority.could %}
+
+### P2: nice to have
+
+{% for f in by_priority.could %}
+- {{ f.statement }}
+{% endfor %}
+{% endif %}
+
+## Success metrics
+
+{% for g in goals %}
+- {{ g.success_metric }}
+{% endfor %}

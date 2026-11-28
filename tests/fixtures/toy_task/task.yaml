@@ -1,0 +1,6 @@
+id: toy_ordex
+language: python
+test_cmd: "python -m pytest {tests_dir} -q -p no:cacheprovider --junitxml={junit}"
+entrypoints: ["python -m ordex"]
+hidden_test_paths: ["tests/"]
+facts_approved: true

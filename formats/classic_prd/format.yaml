@@ -1,0 +1,6 @@
+name: classic_prd
+description: "Classic PRD: problem, goals, P0/P1/P2 requirements, success metrics."
+uses_llm: true
+includes_interface: false
+includes_examples: true
+target_length: medium

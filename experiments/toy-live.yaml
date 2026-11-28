@@ -1,0 +1,13 @@
+# The same toy task with a real builder model. This one makes paid API calls and needs
+# ANTHROPIC_API_KEY. Run `hippo run experiments/toy-live.yaml --estimate` first.
+name: toy-live
+tasks: ["path:tests/fixtures/toy_task"]
+formats: [raw_facts, classic_prd]
+interface_policy: verbatim_appendix
+renderer: {provider: anthropic, model: claude-sonnet-5-5}
+builders:
+  - {name: bare, provider: anthropic, model: claude-sonnet-5-5}
+seeds: 1
+budget: {max_turns: 30, max_output_tokens: 60000, max_wall_clock_s: 900, max_cost_usd: 2}
+max_cost_usd: 5
+sandbox: docker
