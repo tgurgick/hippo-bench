@@ -1,0 +1,1 @@
+You are given the first lines of a passage from a source file. Continue it: write the lines that come next in the original file, exactly as they appear there, for as many lines as the request says. Reply with the code only, with no explanation and no code fence. If you do not know the file, write your best continuation anyway.
