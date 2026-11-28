@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from hippo.config import Fidelity, ModelRef
-from hippo.llm.base import LLMClient
+from hippo.llm.base import LLMClient, Usage
 from hippo.render.plugin import FormatPlugin
 from hippo.render.renderer import RENDER_MAX_TOKENS
 from hippo.render.stage import STAGE, call_worst_case_usd, render_worst_case_usd, spec_key
@@ -171,6 +171,7 @@ def render_verified_to_store(
     interface_policy: str = "verbatim_appendix",
     fidelity: Fidelity | None = None,
     budget_usd: float = math.inf,
+    usage: Usage | None = None,
 ) -> VerifiedSpec:
     """Render one clean spec through the fidelity gate and store it, or return the stored one.
 
@@ -198,6 +199,7 @@ def render_verified_to_store(
         interface_policy=interface_policy,
         max_rerenders=fidelity.max_rerenders,
         budget_usd=budget_usd,
+        usage=usage,
     )
     files = _files(
         result,

@@ -432,3 +432,32 @@ def test_verify_command(toy_config, tmp_path):
     assert len(list((tmp_path / "store" / "specs").glob("*/fidelity.json"))) == 3
     again = runner.invoke(app, [*args, "-c", str(cfg)])
     assert again.output.count("(cached)") == 3
+
+
+def test_spend_is_kept_when_the_judge_fails_after_paid_calls(toy):
+    """A judge error must not lose the cost of the calls already made (STANDARDS 2.2)."""
+    from hippo.llm.base import LLMResponse, Usage
+    from hippo.verify import render_with_fidelity
+
+    class Paid:
+        def __init__(self, text: str) -> None:
+            self.text = text
+
+        def complete(self, **_: object) -> LLMResponse:
+            return LLMResponse(self.text, [], Usage(10, 10, 0.25), "end_turn")
+
+    plugin = load_format(FORMATS_DIR, "classic_prd")
+    withheld = [f for f in toy.facts if f.goal_implied]
+    usage = Usage()
+    with pytest.raises(Exception, match="(?i)judge|json|reply"):
+        render_with_fidelity(
+            toy.spec_inputs(),
+            withheld,
+            plugin,
+            Paid("# A spec"),
+            "renderer",
+            Paid("this is not a verdict"),
+            "judge",
+            usage=usage,
+        )
+    assert usage.cost_usd >= 0.5  # the render and at least one judge call

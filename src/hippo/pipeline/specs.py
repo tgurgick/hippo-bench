@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from hippo.config import ExperimentConfig
+from hippo.llm.base import Usage
 from hippo.pipeline.context import RunContext
 from hippo.pipeline.ledger import CapReached
 from hippo.render.plugin import FormatPlugin, load_format
@@ -94,6 +95,8 @@ def render_clean_spec(ctx: RunContext, task: Task, fmt: str) -> CleanSpec:
     worst = spec_worst_case_usd(cfg, task, plugin)
     with ctx.ledger.hold(worst, spent_on="render", task=task.id, format=fmt) as held:
         if cfg.fidelity.enabled and cfg.judge is not None:
+            # Charged in ``finally``: a judge error after paid calls must still be counted.
+            usage = Usage()
             try:
                 verified = render_verified_to_store(
                     store,
@@ -108,11 +111,12 @@ def render_clean_spec(ctx: RunContext, task: Task, fmt: str) -> CleanSpec:
                     interface_policy=cfg.interface_policy,
                     fidelity=cfg.fidelity,
                     budget_usd=held.budget_usd,
+                    usage=usage,
                 )
             except BudgetExceeded as e:
-                held.charge(e.usage.cost_usd)
                 raise CapReached(str(e)) from e
-            held.charge(verified.cost_usd)
+            finally:
+                held.charge(usage.cost_usd)
             return _read(verified.key, verified.dir)
         stored = render_to_store(
             store,

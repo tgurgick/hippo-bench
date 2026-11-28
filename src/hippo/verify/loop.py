@@ -52,6 +52,7 @@ def render_with_fidelity(
     interface_policy: str = "verbatim_appendix",
     max_rerenders: int = 3,
     budget_usd: float = math.inf,
+    usage: Usage | None = None,
 ) -> FidelityResult:
     """Render, judge, and re-render with the judge's feedback until the gate passes.
 
@@ -61,8 +62,11 @@ def render_with_fidelity(
     ``fidelity_failed``. A format rendered without a model is judged once: rendering it
     again would give the same text. Raises ``BudgetExceeded`` if the cap is hit while
     judging, since a half-judged spec has no verdict.
+
+    Pass ``usage`` to keep the running total when this raises: every paid call so far is
+    in it, whatever the exception.
     """
-    usage = Usage()
+    usage = usage if usage is not None else Usage()
     spec = render_spec(inputs, plugin, render_llm, render_model, interface_policy)
     usage.add(spec.usage)
     attempts: list[Attempt] = []
