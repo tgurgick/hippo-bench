@@ -1,0 +1,20 @@
+[
+  {
+    "id": "G-1",
+    "statement": "A booking the front desk at Fernhollow Physio has confirmed is never lost: whatever goes wrong afterwards, the client who was told they have a place still has it on record.",
+    "success_metric": "Zero confirmed bookings missing from the state file after any command, failed command or interrupted run.",
+    "rationale": "A client who turns up for an appointment the system has forgotten is the single worst outcome for the clinic, and it cannot be fixed after the fact."
+  },
+  {
+    "id": "G-2",
+    "statement": "Nobody is double-booked: a room is never promised to two sessions at once, a slot never holds more clients than it has places, and no client is expected in two places at the same time.",
+    "success_metric": "Zero overlapping sessions per room, zero slots over capacity and zero clients with overlapping bookings in any state file the tool has written.",
+    "rationale": "Every double-booking ends with someone being sent home, and the front desk only finds out when both people are standing there."
+  },
+  {
+    "id": "G-3",
+    "statement": "The front desk can quote a booking reference and trust it: a reference given to a client identifies that client's booking and no other, for good.",
+    "success_metric": "Zero cases where a reference quoted by a client resolves to another client's booking.",
+    "rationale": "Cancellations and changes are made over the phone by reference; acting on the wrong booking cancels a stranger's appointment."
+  }
+]

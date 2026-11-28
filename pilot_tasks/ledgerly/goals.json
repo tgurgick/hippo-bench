@@ -1,0 +1,20 @@
+[
+  {
+    "id": "G-1",
+    "statement": "The finance team at Marrowby Freight can close the month from the report alone: every cent of difference between the books and the bank is shown, and nothing is reported as matched that is not.",
+    "success_metric": "On audited sample months, zero payments are reported as matched without a bank row of their own, and zero differences are missing from the report.",
+    "rationale": "A false match hides a missing or double payment until the auditors find it; a missed difference means the books are closed wrong."
+  },
+  {
+    "id": "G-2",
+    "statement": "The reconciliation runs unattended in the nightly close job, and the job can act on the outcome without a person reading the output.",
+    "success_metric": "The close job branches on the exit code and parses the report with no manual step on any night.",
+    "rationale": "Nobody is at a terminal at 02:00; a result that needs interpreting is a result that gets ignored."
+  },
+  {
+    "id": "G-3",
+    "statement": "A controller reading the report can trace every reported line back to a row in the ledger or the bank export.",
+    "success_metric": "Every item in a report names the ledger id or bank reference it came from, in the order the source file lists it.",
+    "rationale": "Differences are resolved by hand against the source files, so a line that cannot be traced is a line that cannot be fixed."
+  }
+]

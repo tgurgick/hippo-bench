@@ -1,0 +1,21 @@
+id: cr1
+text: |
+  The front desk is tired of turning people away from full sessions and then having the
+  place go empty when someone cancels. We want a waitlist.
+
+  When `book` is used on a slot that is already full, do not refuse any more: put the
+  client on that slot's waitlist, print `waitlisted BOOKING_ID` instead of
+  `booked BOOKING_ID`, and exit with 0. A waitlisted booking is stored like any other
+  booking, and every booking in the state file now carries a boolean `waitlisted` field.
+
+  When a confirmed booking is cancelled and the slot has a waitlist, the client who has
+  been waiting longest gets the place: after the usual `cancelled BOOKING_ID` line, print
+  a second line `promoted BOOKING_ID` with the promoted booking's id. Cancelling a
+  waitlisted booking just removes it and promotes nobody.
+
+  `who` lists the confirmed clients first, as before, then the waitlisted clients in the
+  order they joined, each as the name, a tab, and the word `waitlist`. The `booked` number
+  that `list` shows counts confirmed bookings only, so it never exceeds the capacity.
+changed_fact_ids: ["F-013"]
+removed_test_ids:
+  - "test_slotbook.py::test_full_slot_refused"
