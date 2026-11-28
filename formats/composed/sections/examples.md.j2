@@ -1,0 +1,6 @@
+{# The examples ingredient is an inline worked case on the requirement it illustrates,
+   so this template owns the requirement bullet. The tier tag is used only where the
+   priorities ingredient is on and no tier header already says it. #}
+{% macro bullet(f, show_example, show_tier=false) -%}
+- {% if show_tier %}[{{ f.priority }}] {% endif %}{{ f.statement }}{% if show_example and f.example %} Example: `{{ f.example.input }}` gives `{{ f.example.expected }}`.{% endif %}
+{%- endmacro %}

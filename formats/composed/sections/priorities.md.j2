@@ -1,0 +1,10 @@
+{% for tier, title in [("must", "Must have (P0)"), ("should", "Should have (P1)"), ("could", "Could have (P2)")] %}
+{% if main_by_priority[tier] %}
+### {{ title }}
+
+{% for f in main_by_priority[tier] %}
+{{ bullet(f, on.examples) }}
+{% endfor %}
+
+{% endif %}
+{% endfor %}

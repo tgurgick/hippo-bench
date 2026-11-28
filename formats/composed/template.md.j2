@@ -1,0 +1,52 @@
+{% from "sections/examples.md.j2" import bullet %}
+# Specification
+
+{% if on.goal %}
+{% include "sections/goal.md.j2" %}
+{% else %}
+Goals: {% for g in goals %}{{ g.statement }}{% if not loop.last %} {% endif %}{% endfor %}
+
+{% endif %}
+
+{% if on.customer_narrative %}
+{% include "sections/customer_narrative.md.j2" %}
+
+{% endif %}
+{% if on.rationale %}
+{% include "sections/rationale.md.j2" %}
+
+{% endif %}
+{% if on.success_metric %}
+{% include "sections/success_metric.md.j2" %}
+
+{% endif %}
+## Requirements
+
+{% if on.priorities %}
+{% include "sections/priorities.md.j2" %}
+{% else %}
+{% for f in main_facts %}
+{{ bullet(f, on.examples) }}
+{% endfor %}
+{% endif %}
+
+{% if on.edge_cases %}
+{% include "sections/edge_cases.md.j2" %}
+
+{% endif %}
+{% if on.acceptance_criteria %}
+{% include "sections/acceptance_criteria.md.j2" %}
+
+{% endif %}
+{% if on.non_goals %}
+{% include "sections/non_goals.md.j2" %}
+
+{% endif %}
+{% if on.alternatives %}
+{% include "sections/alternatives.md.j2" %}
+
+{% endif %}
+{% if on.open_questions %}
+{% include "sections/open_questions.md.j2" %}
+
+{% endif %}
