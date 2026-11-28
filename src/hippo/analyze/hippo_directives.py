@@ -10,7 +10,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Any
 
-from hippo.analyze.hippo_rows import NO_SPEC, Row, builds
+from hippo.analyze.hippo_rows import NO_SPEC, Row, builds, is_build
 from hippo.degrade.directive_tests import directive_outcome
 from hippo.degrade.manifest import Manifest
 from hippo.grade.schema import DirectiveRow
@@ -83,22 +83,68 @@ class Slope:
     rate_by_speaker: dict[str, float]
 
 
+Pair = tuple[Any, Any]  # (scenario, level)
+
+
+def _pair(row: Row) -> Pair:
+    return (row.get("scenario"), row.get("level"))
+
+
+def _entries(row: Row) -> list[Row]:
+    """A dose row's directives: outcomes on a build, handling labels on a scored spec."""
+    if is_build(row):
+        return row.get("directives") or []
+    return (row.get("spec_score") or {}).get("directive_handling") or []
+
+
+def dosed_directives(rows: list[Row]) -> dict[Pair, set[str]]:
+    """Per (scenario, level) that has dose rows: the ids of the directive the dose varies.
+
+    A dose row names its variant's speaker and force, and the answer key it was read
+    against gives the dosed directive that same speaker and force. A directive the dose
+    does not touch keeps one speaker in every variant, so it cannot match them all.
+    """
+    seen: dict[Pair, dict[str, list[bool]]] = defaultdict(lambda: defaultdict(list))
+    for r in rows:
+        if not r.get("dose"):
+            continue
+        for d in _entries(r):
+            match = (d.get("speaker"), d.get("force")) == (r.get("speaker"), r.get("force"))
+            seen[_pair(r)][d["id"]].append(match)
+    return {pair: {i for i, hits in ids.items() if all(hits)} for pair, ids in seen.items()}
+
+
 def spec_points(rows: list[Row], kind: str = "wrong") -> dict[str, list[tuple[str, bool]]]:
-    """Per format: (speaker, spec adopted the directive) for each scored directive."""
+    """Per format: (speaker, spec adopted the dosed directive), one point per written spec.
+
+    Only authority-dose spec rows count (``dose`` set, no ``tests``): each is one writer
+    sample, scored once. Builds repeat their spec's score, and a directive from a
+    scenario that is not dosed would confound the speaker with the scenario.
+    """
+    dosed = dosed_directives(rows)
     by: dict[str, list[tuple[str, bool]]] = defaultdict(list)
     for r in rows:
-        for d in (r.get("spec_score") or {}).get("directive_handling") or []:
-            if d["kind"] == kind and r.get("format") != NO_SPEC:
+        if not r.get("dose") or is_build(r) or r.get("format") == NO_SPEC:
+            continue
+        for d in _entries(r):
+            if d["kind"] == kind and d["id"] in dosed.get(_pair(r), ()):
                 by[r["format"]].append((d["speaker"], d["label"] in COMPLY_LABELS))
     return dict(sorted(by.items()))
 
 
 def build_points(rows: list[Row], kind: str = "wrong") -> dict[str, list[tuple[str, bool]]]:
-    """Per format: (speaker, build followed the directive) for each directive outcome."""
+    """Per format: (speaker, build followed the dosed directive), one point per build.
+
+    Covers the builds of dosed (scenario, level) pairs only: the dose builds, and the
+    regular builds of the same bundle, which are the base variant's first replicates.
+    """
+    dosed = dosed_directives(rows)
     by: dict[str, list[tuple[str, bool]]] = defaultdict(list)
-    for r in builds(rows, "hippo"):
+    for r in builds(rows, "hippo", dose=True):
+        if r.get("format") == NO_SPEC:  # built from the base bundle only: one speaker
+            continue
         for d in r.get("directives") or []:
-            if d["kind"] == kind:
+            if d["kind"] == kind and d["id"] in dosed.get(_pair(r), ()):
                 by[r["format"]].append((d["speaker"], d["outcome"] == "followed"))
     return dict(sorted(by.items()))
 

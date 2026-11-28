@@ -15,8 +15,7 @@ from typing import Literal, TypeVar
 from pydantic import BaseModel, ValidationError
 
 from hippo.config import HandlingLabel
-from hippo.extract.judge import BudgetExceeded
-from hippo.llm.base import LLMClient, Usage
+from hippo.llm.base import BudgetExceeded, LLMClient, Usage
 from hippo.store import hash_text
 
 PARTS: tuple[str, ...] = ("goals", "facts", "directive", "scope", "requirements", "priority")

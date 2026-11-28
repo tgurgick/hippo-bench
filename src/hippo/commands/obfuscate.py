@@ -24,8 +24,7 @@ def command(
 ) -> None:
     """Apply the task's obfuscation_map.yaml (asking a model for one if it has none),
     then run the renamed reference against the renamed tests in a no-network container."""
-    from hippo.extract.judge import BudgetExceeded
-    from hippo.llm.base import get_client
+    from hippo.llm.base import BudgetExceeded, get_client
     from hippo.obfuscate.mapping import MAP_YAML, MapError, load_map
     from hippo.obfuscate.propose import proposal_worst_case_usd, propose_map, write_map_yaml
     from hippo.obfuscate.stage import ObfuscationError, find_task_root, obfuscate_task

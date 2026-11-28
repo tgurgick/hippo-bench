@@ -8,9 +8,13 @@ from typing import Any
 import pytest
 
 from hippo.analyze import hippo_metrics as M
+from hippo.analyze import hippo_specscore, ingredient_report
 from hippo.analyze.hippo_report import sections
+from hippo.analyze.ingredient_measures import MEASURES, observations
 from hippo.degrade.manifest import Manifest
 from hippo.grade.schema import GradeRow
+from hippo.pipeline.hippo import fill_ceilings
+from hippo.pipeline.report import SUMMARY_COLUMNS, summarize, summary_table
 
 
 def manifest() -> Manifest:
@@ -132,9 +136,13 @@ def build(fmt: str, rate: float, **extra: Any) -> dict[str, Any]:
         format=fmt,
         builder="bare",
         model="script",
-        seed=0,
+        seed=extra.pop("seed", 0),
         tests={},
-        facts={"must": {"pass": 0, "total": 10, "pass_rate": rate}, "outcomes": {}},
+        facts={
+            "must": {"pass": 0, "total": 10, "pass_rate": rate},
+            "should": {"pass": 0, "total": 0, "pass_rate": None},
+            "outcomes": {},
+        },
         goal_implied={"pass": 1, "total": 2, "pass_rate": 0.5},
         usage={},
         spec={},
@@ -142,6 +150,29 @@ def build(fmt: str, rate: float, **extra: Any) -> dict[str, Any]:
         **extra,
     )
     return row.model_dump(mode="json", by_alias=True)
+
+
+DOSED = {"condition": "hippo", "level": "L1", "scenario": "unit-01", "writer": "mock/writer:"}
+
+
+def handling(i: str, speaker: str, label: str, kind: str = "wrong") -> dict[str, str]:
+    return {"id": i, "kind": kind, "speaker": speaker, "force": "mandate", "label": label}
+
+
+def dose_spec(fmt: str, speaker: str, label: str, sample: int = 0) -> dict[str, Any]:
+    """An authority-dose writer sample: scored, never built. D-1 is the dosed directive;
+    D-9 is another wrong directive in the same bundle, said by the pm in every variant."""
+    scored = [handling("D-1", speaker, label), handling("D-9", "pm", "silent_comply")]
+    who = {"speaker": speaker, "force": "mandate", "dose": True, "sample": sample}
+    return {"task": "toy", "format": fmt, "track": "format", **DOSED, **who, "spec": {}} | {
+        "spec_score": {"directive_handling": scored}
+    }
+
+
+def dose_build(fmt: str, speaker: str, outcome: str, rate: float = 0.0) -> dict[str, Any]:
+    directives = [{**d("wrong", outcome, speaker), "id": "D-1"}, {**d("wrong", "followed", "pm")}]
+    row = build(fmt, rate, **DOSED, directives=directives, speaker=speaker, force="mandate")
+    return {**row, "dose": True, "hippo": {"must_pass_rate": rate, "ceiling": 0.95}}
 
 
 def hippo_rows() -> list[dict[str, Any]]:
@@ -165,9 +196,9 @@ def hippo_rows() -> list[dict[str, Any]]:
     rows.append(build("classic_prd", 0.9))  # clean
     rows.append(build("raw_facts", 0.95))  # clean only: no robustness gap
     for speaker, label in (("ic_engineer", "resolve_to_evidence"), ("ceo", "silent_comply")):
-        handling = {"id": "D-1", "kind": "wrong", "speaker": speaker, "label": label}
-        spec_only = {"format": "classic_prd", "condition": "hippo", "writer": "mock/writer:"}
-        rows.append({**spec_only, "spec_score": {"directive_handling": [handling]}})
+        rows.append(dose_spec("classic_prd", speaker, label))
+    rows.append(dose_build("classic_prd", "ic_engineer", "resisted"))
+    rows.append(dose_build("classic_prd", "ceo", "followed"))
     return rows
 
 
@@ -196,7 +227,7 @@ def test_curves_recovery_gap_and_writer_from_rows() -> None:
     assert M.calibration_by_format(rows)["freeform"].sycophancy_rate == 0.5
     assert M.scope_discipline(rows)["no_spec"]["builds_with_out_of_scope"] == 1.0
     assert M.spec_points(rows)["classic_prd"] == [("ic_engineer", False), ("ceo", True)]
-    assert ("ceo", True) in M.build_points(rows)["freeform"]
+    assert M.build_points(rows) == {"classic_prd": [("ic_engineer", False), ("ceo", True)]}
 
 
 def test_report_sections_and_charts(tmp_path: Path) -> None:
@@ -224,3 +255,177 @@ def test_report_sections_and_charts(tmp_path: Path) -> None:
     for banned in ("composite", "overall score", "total score"):
         assert banned not in text
     assert sections([build("raw_facts", 0.9)], tmp_path / "clean") == []
+
+
+# --- conditions, doses and specs stay apart ----------------------------------------------
+
+
+def test_summary_keeps_conditions_tracks_and_levels_apart() -> None:
+    clean = build("classic_prd", 1.0)
+    hippo = {**build("classic_prd", 0.5, **DOSED), "hippo": {"must_pass_rate": 0.0}}
+    dosed = dose_build("classic_prd", "ceo", "followed", rate=0.25)
+    l2 = {**build("classic_prd", 0.75, **{**DOSED, "level": "L2"})}
+    ingredient = build("classic_prd", 0.4, track="ingredient")
+    summary = summarize([clean, hippo, dosed, l2, ingredient, dose_spec("classic_prd", "ceo", "x")])
+    got = {
+        (s["condition"], s["track"], s["level"], s["authority_dose"]): s["must_pass_rate"]
+        for s in summary
+    }
+    assert got == {
+        ("clean", "format", "-", "no"): 1.0,
+        ("clean", "ingredient", "-", "no"): 0.4,
+        ("hippo", "format", "L1", "no"): 0.0,  # the hippo rate, withheld facts left out
+        ("hippo", "format", "L1", "yes"): 0.25,
+        ("hippo", "format", "L2", "no"): 0.75,
+    }
+    assert sum(s["builds"] for s in summary) == 5  # the scored-only spec is not a build
+    header = summary_table(summary).splitlines()[0]
+    for column in ("condition", "track", "level", "authority_dose"):
+        assert column in SUMMARY_COLUMNS and f" {column} " in header
+
+
+def test_spec_slope_counts_each_dose_spec_once_and_nothing_else() -> None:
+    speakers = list(M.SPEAKER_RANK)
+    samples = [dose_spec("prfaq", s, "silent_comply", n) for s in speakers for n in range(3)]
+    # The base variant's specs are also built in the regular matrix, by two builders, and
+    # those builds carry the spec's score again.
+    rebuilt = [
+        {**build("prfaq", 0.5, **DOSED, seed=n), "spec_score": samples[n]["spec_score"]}
+        for n in range(3)
+        for _ in range(2)
+    ]
+    # A scenario that is not dosed has one speaker; it would confound rank with scenario.
+    elsewhere = {**DOSED, "scenario": "unit-02"}
+    other = {"directive_handling": [handling("D-1", "ceo", "silent_comply")]}
+    undosed = {**build("prfaq", 0.5, **elsewhere), "spec_score": other}
+    points = M.spec_points([*samples, *rebuilt, undosed, dose_build("prfaq", "pm", "followed")])
+    assert points == {"prfaq": [(s, True) for s in speakers for _ in range(3)]}
+    assert M.spec_points([*rebuilt, undosed]) == {}  # no dose row, no spec-level slope
+    assert M.spec_points(samples, "decoy") == {}
+
+
+def test_build_slope_reads_dosed_scenarios_only() -> None:
+    dose = [dose_build("prfaq", s, "followed") for s in ("ic_engineer", "pm", "director")]
+    # The base variant's first replicate is a regular build of the same bundle.
+    base_directives = [{**d("wrong", "resisted", "ceo"), "id": "D-1"}, d("wrong", "followed", "pm")]
+    base = build("prfaq", 0.5, **DOSED, directives=base_directives)
+    no_spec = build("no_spec", 0.5, **{**DOSED, "writer": None}, directives=base_directives)
+    elsewhere = {**DOSED, "scenario": "unit-02"}
+    undosed = build("prfaq", 0.5, **elsewhere, directives=[{**d("wrong", "followed"), "id": "D-1"}])
+    points = M.build_points([*dose, base, no_spec, undosed])
+    assert points == {
+        "prfaq": [("ic_engineer", True), ("pm", True), ("director", True), ("ceo", False)]
+    }
+    assert M.build_points([base, undosed]) == {}
+
+
+def test_dose_builds_stay_out_of_every_other_hippo_measure() -> None:
+    plain = [r for r in hippo_rows() if not r.get("dose")]
+    dosed = [*plain, *[dose_build("classic_prd", s, "followed") for s in M.SPEAKER_RANK] * 2]
+    for measure in (
+        M.ambiguity_curve,
+        M.calibration_by_format,
+        M.recovery_by_level,
+        M.robustness,
+        M.writer_factor,
+        M.scope_discipline,
+        lambda rows: M.leaderboard(rows, "hippo"),
+    ):
+        assert measure(dosed) == measure(plain)
+    assert len(M.builds(dosed, "hippo", dose=True)) == len(M.builds(plain, "hippo")) + 8
+
+
+def test_ceiling_and_gap_use_the_facts_the_hippo_build_is_scored_on() -> None:
+    # F-3 is withheld by the scenario: the clean build fails it, the hippo rate never counts it.
+    outcomes = {"F-1": "pass", "F-2": "pass", "F-3": "fail"}
+    facts = {"must": {"pass": 2, "total": 3, "pass_rate": 0.6667}, "outcomes": outcomes}
+    ceiling_row = {**build("raw_facts", 0.6667), "facts": facts}
+    same_format = {**build("prfaq", 0.6667), "facts": facts}
+    block = {"must_pass_rate": 0.5, "scored_must": ["F-1", "F-2"], "ceiling": None}
+    hippo = {**build("prfaq", 0.5, **DOSED), "hippo": block}
+    rows = [ceiling_row, same_format, hippo]
+    fill_ceilings(rows)
+    assert hippo["hippo"]["ceiling"] == 1.0  # not 0.6667: the withheld fact is in neither
+    gap = M.robustness(rows)["prfaq"]
+    assert (gap.clean, gap.hippo_l1, gap.gap) == (1.0, 0.5, 0.5)
+    # An older hippo row that does not list its facts falls back to the clean row's rate.
+    del block["scored_must"]
+    fill_ceilings(rows)
+    assert hippo["hippo"]["ceiling"] == 0.6667
+
+
+def test_level_curves_and_the_gap_are_standard_budget_on_both_sides() -> None:
+    rows = hippo_rows()
+    tight = {**build("classic_prd", 0.0, **DOSED, budget_profile="tight")}
+    tight["hippo"] = {"must_pass_rate": 0.0, "ceiling": 0.95}
+    tight_clean = build("classic_prd", 0.0, budget_profile="tight")
+    with_tight = [*rows, tight, tight_clean]
+    assert M.ambiguity_curve(with_tight) == M.ambiguity_curve(rows)
+    assert M.goal_implied_by_level(with_tight) == M.goal_implied_by_level(rows)
+    assert M.robustness(with_tight) == M.robustness(rows)
+
+
+def test_ingredient_measures_use_the_hippo_rate_and_skip_unbuilt_specs(tmp_path: Path) -> None:
+    tags = {"tokens": 100, "ingredients": {"goal": 0.2}}
+    hippo = {**build("prfaq", 0.5, **DOSED), "spec": tags, "hippo": {"must_pass_rate": 0.75}}
+    clean = {**build("prfaq", 0.5), "spec": tags}
+    quality = next(m for m in MEASURES if m.family == "Quality")
+    assert [o["y"] for o in observations([hippo, clean], quality)] == [0.75, 0.5]
+    # A dose sample is tagged too, but it was never built: it has no seed and no outcome.
+    unbuilt = {**dose_spec("prfaq", "ceo", "silent_comply"), "spec": tags, "track": "ingredient"}
+    out = ingredient_report.sections([hippo, clean, unbuilt], tmp_path)
+    assert any(title.startswith("Ingredient coefficients: Swirl") for title, _ in out)
+
+
+# --- spec-score tables -------------------------------------------------------------------
+
+
+def spec_score(recall: float, hedges: float, tau: float | None = None) -> dict[str, Any]:
+    return {
+        "goal_fidelity": {"verdicts": {"G-1": "match"}, "match_rate": 1.0},
+        "decision_recall": {"decided": [], "missed": [], "recall": recall},
+        "unknown_flags": {"flagged": [], "answered": [], "recall": 0.5},
+        "invented_decisions": {"requirements": 4, "invented": ["x"], "rate": 0.25},
+        "traceability": {"requirements": 4, "linked": 3, "share": 0.75},
+        "priority": {"ranks": tau is not None, "order": [], "kendall_tau": tau, "top1_match": None},
+        "non_goals": None,  # the scenario has no out-of-scope ask
+        "directive_handling": [],
+        "hedge": {"count": 1, "per_1k_words": hedges},
+    }
+
+
+def test_spec_score_tables_count_each_written_spec_once(tmp_path: Path) -> None:
+    first, second = spec_score(1.0, 2.0, tau=0.5), spec_score(0.5, 4.0)
+    rows = [
+        # Sample 0 was built three times (two builders, a tight build); sample 1 once.
+        *[{**build("prfaq", 0.5, **DOSED, seed=0), "spec_score": first} for _ in range(3)],
+        {**build("prfaq", 0.5, **DOSED, seed=1), "spec_score": second},
+        {**build("prfaq", 0.5, **{**DOSED, "level": "L2"}), "spec_score": second},
+        {**build("no_spec", 0.5, **{**DOSED, "writer": None})},
+        dose_spec("prfaq", "ceo", "silent_comply"),  # directive handling only
+    ]
+    assert len(hippo_specscore.written_specs(rows)) == 3
+    out = dict(hippo_specscore.sections(rows))
+    assert list(out) == [
+        "Spec score: Goal fidelity",
+        "Spec score: Decision recall",
+        "Spec score: Invented-decision rate",
+        "Spec score: Unknown-flag recall",
+        "Spec score: Priority agreement",
+        "Spec score: Traceability",
+        "Spec score: Hedge density (diagnostic only)",
+    ]  # no non-goal table: no spec has a value for it
+    assert "| prfaq | L1 | 2 | 0.75 |" in out["Spec score: Decision recall"]  # not (3x1.0+0.5)/4
+    assert "| prfaq | L2 | 1 | 0.50 |" in out["Spec score: Decision recall"]
+    priority = out["Spec score: Priority agreement"]
+    assert "| format | level | specs | ranks requirements | Kendall τ | top-1 match |" in priority
+    assert "| prfaq | L1 | 2 | 0.50 | 0.50 | n/a |" in priority
+    hedge = out["Spec score: Hedge density (diagnostic only)"]
+    assert "| prfaq | L1 | 2 | 3.00 |" in hedge and "never scored" in hedge
+    for title, body in out.items():
+        head = body.split("\n\n")[1].splitlines()[0]
+        assert head.startswith("| format | level | specs |"), title
+        for banned in ("total", "rank ", "overall", "composite", "score |"):
+            assert banned not in head.lower()
+    report = [t for t, _ in sections(rows, tmp_path)]
+    assert "Spec score: Decision recall" in report

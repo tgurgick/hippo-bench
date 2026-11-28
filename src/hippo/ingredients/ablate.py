@@ -2,10 +2,16 @@
 
 One ingredient is removed and everything else stays. An ingredient is presentation, not
 information, so facts that lived in the removed passage are restated plainly. The rewrite
-model sees only the rendered spec text and the ingredient's definition: never the facts,
-the goals or the tests. Each variant must then pass the fidelity gate (handed in as a
-callable) and the tagger must confirm that the ingredient is gone and that no other
-ingredient appeared or disappeared.
+model is given the rendered spec text and the ingredient's definition: never the fact
+inventory, the goals or the tests. Each variant must then pass the fidelity gate (handed
+in as a callable) and the tagger must confirm that the ingredient is gone and that no
+other ingredient appeared or disappeared.
+
+After a rejected rewrite the model is also given why, which includes the gate's
+feedback. The pipeline's gate words that feedback with ``verify.build_feedback``: it
+names the stated facts the rewrite dropped or contradicted by their statements (all of
+them were in the parent spec), and it never names a goal-implied fact. For a leak the
+rewriter gets at most a quote of its own draft.
 """
 
 from __future__ import annotations
@@ -17,10 +23,9 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Literal, Protocol
 
-from hippo.extract.judge import BudgetExceeded
 from hippo.ingredients.tagger import SpecTags, rule_spans, tag_spec
 from hippo.ingredients.taxonomy import Ingredient, Taxonomy
-from hippo.llm.base import LLMClient, Usage
+from hippo.llm.base import BudgetExceeded, LLMClient, Usage
 from hippo.store import Store, hash_text
 
 STAGE = "ablate"

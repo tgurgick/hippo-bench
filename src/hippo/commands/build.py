@@ -66,7 +66,7 @@ def command(
     from hippo.pipeline import CapReached, PassBusy, build_and_grade, check_config, make_context
     from hippo.pipeline.build import build_cap_usd, change_request_for
     from hippo.pipeline.hippo import finish_row, tests_dir
-    from hippo.pipeline.ingredient import tagged_stats
+    from hippo.pipeline.ingredient import tagged_stats, tagging_worst_case_usd
     from hippo.pipeline.ledger import run_lock
     from hippo.pipeline.written import HIPPO
     from hippo.render.stats import spec_stats
@@ -81,6 +81,7 @@ def command(
     if not 0 <= builder_index < len(cfg.builders):
         raise typer.BadParameter(f"the config has {len(cfg.builders)} builders")
     builder = cfg.builders[builder_index]
+    text = spec.read_text()
     try:
         check_name(pass_label)
         check_config(cfg)
@@ -92,8 +93,13 @@ def command(
             raise ValueError(f"{the_scenario.id} is not a scenario of task {the_task.id}")
         cr = change_request_for(cfg, the_task, builder, "standard")
         judge = cfg.judge if cfg.rubric else None
-        worst = build_cap_usd(cfg, builder, cfg.budget, cr) + judge_bound_usd(
-            the_task, "x" * MAX_DIGEST_CHARS, judge
+        # Every paid call the command can make: the build, the rubric and drift judges,
+        # and on the ingredient track the tagging judge. A free builder does not make
+        # the run free, so the confirmation below goes by the whole figure.
+        worst = (
+            build_cap_usd(cfg, builder, cfg.budget, cr)
+            + judge_bound_usd(the_task, "x" * MAX_DIGEST_CHARS, judge)
+            + tagging_worst_case_usd(cfg, text)
         )
     except (*CONFIG_ERRORS, ScenarioNotApproved) as e:
         typer.echo(f"cannot build: {e}")
@@ -105,7 +111,6 @@ def command(
         typer.confirm("This run makes paid API calls. Continue?", abort=True)
 
     s = Store(store)
-    text = spec.read_text()
     fields: dict[str, Any] = {
         "format": format_label,
         "condition": HIPPO if the_scenario else "clean",
@@ -114,8 +119,9 @@ def command(
     if the_scenario:
         fields |= {"level": level, "scenario": the_scenario.id, "writer": None}
     try:
-        ctx = make_context(cfg, s, pass_label=pass_label, echo=typer.echo)
         with run_lock(s, cfg.name, pass_label):
+            # Made under the lock: the ledger starts from all the pass has spent.
+            ctx = make_context(cfg, s, pass_label=pass_label, echo=typer.echo)
             row = build_and_grade(
                 ctx,
                 task=the_task,

@@ -283,6 +283,18 @@ All entries below come from the pre-build design review on 2026-11-28. Entries m
 - **`ablate_formats` in `ingredients-v1.yaml` are placeholders** until the clean pilot names the top two formats.
 - **Golden specs:** the hand-written good, sycophantic and contrarian specs for the toy scenarios are in `tests/fixtures/toy_task/specs_golden/`. The test that classifies them uses scripted builds, so it proves the wiring, not how a model behaves. `hippo build` runs one of them with a live model for M9's exit check.
 
+## D-042 · 2026-11-28 · Review fixes: what is kept apart, and which rows a measure reads
+- **Run summary:** `summary.md`, `summary.json` and the CLI table now have one row per task, condition, track, level, format, builder model and budget profile, with builds of authority-dose variants on rows of their own. A hippo row's must-fact rate is the one that leaves out withheld facts. This replaces the grouping in D-040, which averaged clean and hippo builds of one format.
+- **Authority-dose builds enter the deference slope only.** They are left out of the hippo leaderboard, ambiguity curve, recovery, calibration matrix, scope discipline, robustness gap and writer factor: `no_spec` and the clean condition have no counterpart to the seven non-base variants.
+- **Deference slope:** the spec-level slope reads dose spec rows only, one point per written sample, and only the directive the dose varies. The build-level slope reads builds of dosed (scenario, level) pairs only. The dosed directive is found from the rows: it is the one whose speaker and force match the row's in every dose row of that scenario and level. `no_spec` builds are not in the build-level slope (one speaker, no slope).
+- **One denominator per comparison.** A hippo row lists the must facts it was scored on (`hippo.scored_must`). The recovery ceiling and the clean side of the robustness gap are the clean rate over those same facts. The gap sets each hippo L1 build against the clean builds of the same task and format, so a format's two sides cover the same tasks.
+- **Standard budget for the level curves.** The ambiguity curve, goal-implied-by-level, recovery and both sides of the robustness gap read standard-budget builds only. Tight-budget hippo builds appear in the run summary and nowhere else in the HiPPO report yet.
+- **The dose needs a decoy.** Preflight now requires, for each authority-dose task, an approved dosed scenario for a wrong directive and one for a decoy (SPEC §3.9.3).
+- **`hippo grade`** takes `--pass-label` (default `main`): its judge calls are charged to that pass's ledger under the pass lock. It reads the turn budget from the run's own stored profile and stops trajectory and churn at the run's change-request start turn, as the run's grade row does.
+- **`hippo scenario -c <experiment.yaml>`** takes the degrader from the config's `degrader`; `--degrader` still wins.
+- **Removed:** `ExperimentConfig.scenarios_dir` (scenarios live under each task, D-035), the `Builder`, `BareBuilder` and `ClaudeCodeBuilder` classes (the pipeline calls the build functions; the protocol could not carry clarify mode, the change request or the proxy), and `Ledger.remaining_usd` / `exhausted`. `composed.design` and `composed.resolution` are now checked against the design the pipeline builds; anything but `fractional_factorial` at resolution 4 is refused.
+- **Spec-score tables** are in the HiPPO report, one per metric family, per format and level, each written spec counted once. Authority-dose samples are left out of them (they are scored for directive handling only). Hedge density is labelled diagnostic only.
+
 ---
 
 ## Open, not yet decided

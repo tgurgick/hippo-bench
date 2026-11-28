@@ -3,8 +3,7 @@
 from __future__ import annotations
 
 from hippo.config import ModelRef
-from hippo.extract.judge import BudgetExceeded
-from hippo.llm.base import LLMClient, Usage, cost_usd
+from hippo.llm.base import BudgetExceeded, LLMClient, Usage, cost_usd
 
 
 def worst_case_usd(ref: ModelRef, system: str, user: str, max_tokens: int) -> float:

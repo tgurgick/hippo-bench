@@ -8,6 +8,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
+from hippo.analyze.hippo_rows import row_must_rate
 from hippo.budgets import row_cost
 from hippo.config import dump_config
 from hippo.pipeline.context import RunContext
@@ -16,6 +17,10 @@ from hippo.tasks import Task
 Row = dict[str, Any]
 SUMMARY_COLUMNS = (
     "task",
+    "condition",
+    "track",
+    "level",
+    "authority_dose",
     "format",
     "builder",
     "model",
@@ -38,16 +43,29 @@ def _git_sha() -> str:
 
 
 def summarize(rows: list[Row]) -> list[Row]:
-    """Per task x format x builder model x budget profile. Each measure keeps its own
-    column and the two budget profiles their own rows; nothing is combined. Rows of
-    specs that were scored and never built are not builds and are left out. The cost is
-    the build plus its change-request phase, as the estimate counts it."""
-    groups: dict[tuple[str, str, str, str, str], list[Row]] = {}
+    """Per task x condition x track x level x format x builder model x budget profile.
+
+    Each measure keeps its own column, and each condition, track, ambiguity level and
+    budget profile its own rows; nothing is combined across them. Builds of authority-
+    dose variants are kept apart from the regular builds of the same level. Rows of
+    specs that were scored and never built are not builds and are left out. A hippo
+    build's must-fact rate leaves out the facts its scenario withholds. The cost is the
+    build plus its change-request phase, as the estimate counts it."""
+    groups: dict[tuple[str, ...], list[Row]] = {}
     for r in rows:
         if "tests" not in r:
             continue
-        profile = r.get("budget_profile") or "standard"
-        key = (r["task"], r["format"], r["builder"], r["model"], profile)
+        key = (
+            r["task"],
+            r.get("condition") or "clean",
+            r.get("track") or "format",
+            r.get("level") or "-",
+            "yes" if r.get("dose") else "no",
+            r["format"],
+            r["builder"],
+            r["model"],
+            r.get("budget_profile") or "standard",
+        )
         groups.setdefault(key, []).append(r)
 
     def mean(values: list[float | None]) -> float | None:
@@ -55,16 +73,22 @@ def summarize(rows: list[Row]) -> list[Row]:
         return round(sum(vals) / len(vals), 4) if vals else None
 
     out = []
-    for (task, fmt, builder, model, profile), rs in sorted(groups.items()):
+    for (task, condition, track, level, dose, fmt, builder, model, profile), rs in sorted(
+        groups.items()
+    ):
         out.append(
             {
                 "task": task,
+                "condition": condition,
+                "track": track,
+                "level": level,
+                "authority_dose": dose,
                 "format": fmt,
                 "builder": builder,
                 "model": model,
                 "budget_profile": profile,
                 "builds": len(rs),
-                "must_pass_rate": mean([r["facts"]["must"]["pass_rate"] for r in rs]),
+                "must_pass_rate": mean([row_must_rate(r) for r in rs]),
                 "should_pass_rate": mean([r["facts"]["should"]["pass_rate"] for r in rs]),
                 "goal_implied_pass_rate": mean([r["goal_implied"]["pass_rate"] for r in rs]),
                 "mean_turns": mean([float(r["usage"]["turns"]) for r in rs]),
@@ -121,8 +145,9 @@ def write_report(
         f"git: {_git_sha()}  |  builds: {len(built)} of {planned} planned  |  "
         f"spent this run: ${ledger.spent_usd - ledger.carried_usd:.4f}  |  "
         f"spent on this pass so far: ${ledger.spent_usd:.4f} of ${ledger.cap_usd:.2f}\n\n"
-        "Must-fact, should-fact and goal-implied rates are separate measures, and the "
-        "standard and tight budgets are separate rows. Nothing here is combined.\n\n"
+        "Must-fact, should-fact and goal-implied rates are separate measures, and each "
+        "condition, track, ambiguity level and budget profile has its own rows. Nothing "
+        "here is combined. A hippo row's must-fact rate leaves out withheld facts.\n\n"
         + summary_table(summary)
         + "\n"
         + gaps

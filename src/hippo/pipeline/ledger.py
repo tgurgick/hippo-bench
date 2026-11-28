@@ -41,7 +41,8 @@ def run_lock(store: Store, experiment: str, pass_label: str) -> Iterator[None]:
 
     Each process counts spend in its own memory, so two runs of one pass would each be
     allowed the whole cap. The lock is an OS file lock: it goes away with the process,
-    so a crashed run never leaves a stale one behind.
+    so a crashed run never leaves a stale one behind. Open the pass's ledger inside the
+    lock (or ``reseed`` it there), so it starts from everything the last holder spent.
     """
     path = store.named_dir("locks") / f"{check_name(experiment)}.{check_name(pass_label)}.lock"
     with path.open("w") as f:
@@ -132,16 +133,17 @@ class Ledger:
         with self._lock:
             return self._spent
 
-    @property
-    def remaining_usd(self) -> float:
-        """What is neither spent nor held."""
+    def reseed(self) -> None:
+        """Read the pass's earlier spend again. A run calls this once it holds the pass
+        lock: a ledger opened before the lock can miss the last charges of the run that
+        held it then."""
+        if self._store is None:
+            return
         with self._lock:
-            return max(0.0, self.cap_usd - self._spent - self._held)
-
-    @property
-    def exhausted(self) -> bool:
-        with self._lock:
-            return self._spent >= self.cap_usd
+            carried = logged_spend(self._store, self._tags["experiment"], self._tags["pass_label"])
+            own = self._spent - self.carried_usd  # this ledger's own charges, already logged
+            self.carried_usd = carried - own
+            self._spent = carried
 
     def _charge(self, usd: float, what: dict[str, Any]) -> None:
         # Caller holds the lock, which also keeps log lines whole.

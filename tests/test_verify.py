@@ -184,6 +184,23 @@ def test_judge_stops_at_the_budget(toy):
     assert stop.value.usage.cost_usd == 1.0
 
 
+def test_every_stage_raises_the_one_budget_exceeded_class():
+    import inspect
+
+    from hippo.degrade import ask as degrade_ask
+    from hippo.extract import judge as extract_judge
+    from hippo.llm import base
+    from hippo.pipeline import ingredient
+    from hippo.verify import judge as verify_judge
+
+    for module in (verify_judge, extract_judge, degrade_ask, ingredient):
+        assert module.BudgetExceeded is base.BudgetExceeded is BudgetExceeded
+    assert base.BudgetExceeded("stopped").usage is None
+    assert base.BudgetExceeded("stopped", Usage(cost_usd=2.0)).usage.cost_usd == 2.0
+    # The ablation handler names it once: a gate that stops is caught like a rewrite that does.
+    assert "GateBudgetExceeded" not in inspect.getsource(ingredient)
+
+
 # --- the loop -------------------------------------------------------------------------
 
 

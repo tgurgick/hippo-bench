@@ -93,3 +93,25 @@ def test_a_paid_build_shows_its_worst_case_and_asks_first(tmp_path, monkeypatch)
     declined = runner.invoke(app, args, input="n\n")
     assert declined.exit_code == 1 and "paid API calls" in declined.output
     assert not (tmp_path / "artifacts" / "runs").exists()
+
+
+def test_paid_tagging_is_in_the_worst_case_and_asks_even_with_a_free_builder(tmp_path, monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    cfg = hippo_config(
+        conditions=["clean"],
+        formats=["raw_facts"],
+        track="ingredient",
+        judge={"provider": "anthropic", "model": "claude-opus-5-5"},
+        sandbox="docker",
+    )
+    assert cfg.builders[0].provider == "mock" and not cfg.rubric  # tagging is the only paid call
+    config = tmp_path / "tagged.yaml"
+    config.write_text(json.dumps(cfg.model_dump(mode="json")))
+    args = ["build", str(GOLDEN / "wrong_directive" / "good.md"), "--task", f"path:{TOY}"]
+    args += ["-c", str(config), "--store", str(tmp_path / "artifacts")]
+    estimate = runner.invoke(app, [*args, "--estimate"])
+    assert estimate.exit_code == 0 and "worst case $" in estimate.output
+    assert "worst case $0.00" not in estimate.output
+    declined = runner.invoke(app, args, input="n\n")
+    assert declined.exit_code == 1 and "paid API calls" in declined.output
+    assert not (tmp_path / "artifacts").exists()

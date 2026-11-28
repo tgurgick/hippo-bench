@@ -16,9 +16,8 @@ from hippo.commands.render import (
     confirm_spend,
     load_context,
 )
-from hippo.llm.base import get_client
+from hippo.llm.base import BudgetExceeded, get_client
 from hippo.store import Store
-from hippo.verify.judge import BudgetExceeded
 from hippo.verify.stage import render_verified_to_store, verify_worst_case_usd
 
 

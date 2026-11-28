@@ -502,6 +502,32 @@ def test_scenario_command_prints_an_estimate_and_stops(tmp_path):
     assert not any(tmp_path.iterdir())
 
 
+def test_scenario_command_takes_its_degrader_from_the_experiment_config(tmp_path):
+    from hippo.cli import app
+
+    args = ["scenario", f"path:{TOY}", "--recipes-dir", str(RECIPES), "--estimate"]
+    args += ["--recipe", str(RECIPES / "scenario_wrong_directive.yaml")]
+    args += ["--judge", "mock:recover:ok", "--store", str(tmp_path / "store")]
+    none = CliRunner().invoke(app, args)
+    assert none.exit_code != 0 and "degrader" in none.output
+    config = tmp_path / "exp.yaml"
+    experiment = {
+        "name": "degrade-unit",
+        "tasks": [f"path:{TOY}"],
+        "formats": ["raw_facts"],
+        "renderer": {"provider": "mock", "model": "mock-echo"},
+        "builders": [{"name": "bare", "provider": "mock", "model": "script:x"}],
+        "max_cost_usd": 1,
+        "degrader": {"provider": "anthropic", "model": "claude-sonnet-5-5"},
+    }
+    config.write_text(json.dumps(experiment))
+    configured = CliRunner().invoke(app, [*args, "-c", str(config)])
+    assert configured.exit_code == 0, configured.output
+    assert "worst case $0.00" not in configured.output  # the config's paid degrader is priced
+    flag = CliRunner().invoke(app, [*args, "-c", str(config), "--degrader", "mock:degrade:x"])
+    assert flag.exit_code == 0 and "worst case $0.00" in flag.output  # the flag still wins
+
+
 def test_scenario_command_refuses_the_local_sandbox_for_repo_sourced_tasks(tmp_path):
     import shutil
 

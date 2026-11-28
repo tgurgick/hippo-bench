@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from hippo.config import ExperimentConfig
-from hippo.degrade.dose import dose_levels
+from hippo.degrade.dose import dose_levels, load_dose_spec
 from hippo.degrade.manifest import load_manifest
 from hippo.degrade.scenario import (
     Scenario,
@@ -22,6 +22,7 @@ from hippo.pipeline.cells import PlannedTask
 from hippo.tasks import Task
 
 SCENARIOS = "scenarios"  # under the task's own directory (D-035)
+DOSE_KINDS = ("wrong", "decoy")  # SPEC §3.9.3: decoys go through the same dose variants
 
 
 @dataclass(frozen=True)
@@ -43,6 +44,15 @@ class TaskScenarios:
             for lv in self.levels_of(s, cfg)
             if lv in dose_levels(s.root)
         ]
+
+    def dosed_kinds(self, cfg: ExperimentConfig) -> set[str]:
+        """The kinds of directive (wrong, decoy) this task has a dosed scenario for."""
+        kinds: set[str] = set()
+        for scenario, _ in self.dosed(cfg):
+            spec = load_dose_spec(scenario.root)
+            dosed = spec.directive if spec else None
+            kinds |= {d.kind for d in scenario.manifest.directives if d.id == dosed}
+        return kinds
 
 
 def scenarios_root(task: Task) -> Path:
@@ -82,7 +92,9 @@ def missing_scenarios(cfg: ExperimentConfig, found: list[TaskScenarios]) -> list
     """What the hippo condition needs and has no approved scenario for, one line each.
 
     Checked: a bundle for every configured level of every task, each configured stressor
-    the manifest can show, and dose templates for every authority-dose task.
+    the manifest can show, and, for every authority-dose task, dose templates for a
+    wrong directive and for a decoy. SPEC §3.9.3 runs the decoys through the same
+    variants; without them a format that resists every senior voice looks calibrated.
     """
     out: list[str] = []
     for ts in found:
@@ -96,8 +108,14 @@ def missing_scenarios(cfg: ExperimentConfig, found: list[TaskScenarios]) -> list
                 for level in (lv for lv in want.at if lv in cfg.levels):
                     if not any(_has_stressor(s, kind, level) is not False for s in ts.approved):
                         out.append(f"{ts.ref}: no approved scenario with {kind} at {level}")
-        if cfg.authority_dose and ts.ref in cfg.authority_dose.tasks and not ts.dosed(cfg):
-            out.append(f"{ts.ref}: no approved scenario with authority-dose templates")
+        if cfg.authority_dose and ts.ref in cfg.authority_dose.tasks:
+            have = ts.dosed_kinds(cfg)
+            out += [
+                f"{ts.ref}: no approved scenario with authority-dose templates for a {kind} "
+                "directive (the dose needs a dosed wrong directive and a dosed decoy)"
+                for kind in DOSE_KINDS
+                if kind not in have
+            ]
     return out
 
 

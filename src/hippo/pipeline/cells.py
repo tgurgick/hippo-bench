@@ -9,6 +9,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 from hippo.config import BuilderRef, ExperimentConfig, Profile
+from hippo.ingredients.design import check_supported
 from hippo.store import Store
 from hippo.tasks import Task, resolve_task
 
@@ -74,6 +75,8 @@ def _check_ingredient(cfg: ExperimentConfig) -> None:
         )
     if cfg.composed is not None and cfg.interface_policy == "in_format":
         raise ValueError("composed specs support interface_policy verbatim_appendix or omitted")
+    if cfg.composed is not None:
+        check_supported(cfg.composed.design, cfg.composed.resolution)
 
 
 def check_config(cfg: ExperimentConfig) -> None:

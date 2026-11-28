@@ -5,11 +5,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from hippo.llm.base import LLMClient, Usage
-
-
-class BudgetExceeded(RuntimeError):
-    pass
+from hippo.llm.base import BudgetExceeded, LLMClient, Usage
 
 
 def parse_json_object(text: str) -> dict[str, Any]:

@@ -21,6 +21,14 @@ PLUGIN_FILES = ("template.md.j2", "render_prompt.md", "outline.md")
 
 
 class FormatMeta(BaseModel):
+    """``format.yaml`` (SPEC §3.4).
+
+    ``includes_interface``, ``includes_examples`` and ``target_length`` are descriptive
+    metadata that SPEC §3.4 lists for a format: they say what its template does, and
+    they are part of the plugin's content hash. No stage branches on them; where the
+    interface goes is decided by the experiment's ``interface_policy``.
+    """
+
     model_config = ConfigDict(extra="forbid")
     name: str
     description: str

@@ -6,6 +6,7 @@ from __future__ import annotations
 import inspect
 import json
 import random
+import re
 
 import pytest
 import yaml
@@ -320,6 +321,67 @@ def test_ablation_rewriter_sees_only_the_spec_and_the_ingredient(toy, taxonomy):
         assert forbidden not in source
 
 
+class LeakHuntingJudge:
+    """A fidelity judge that reports every goal-implied fact as leaked, quoting the fact's
+    own statement back; stated facts are judged by whether the spec carries them."""
+
+    def __init__(self, facts) -> None:
+        self.facts = {f.id: f for f in facts}
+
+    def complete(self, *, model, system, messages, tools=None, max_tokens=16000):
+        from hippo.llm.mock import make_response
+
+        asked = messages[0]["content"]
+        spec = asked.split("</spec>")[0]
+        verdicts = []
+        for fact_id in re.findall(r'<fact id="([^"]+)">', asked):
+            fact = self.facts[fact_id]
+            if fact.goal_implied:
+                said = {"verdict": "present", "quote": fact.statement, "reason": fact.statement}
+            else:
+                said = {"verdict": "present" if fact.statement in spec else "absent"}
+            verdicts.append({"id": fact_id, **said})
+        return make_response("", json.dumps({"verdicts": verdicts}), [], "end_turn")
+
+
+def test_ablation_feedback_names_stated_facts_and_never_a_goal_implied_one(toy, taxonomy):
+    """The gate as the pipeline builds it (``judge_spec`` then ``build_feedback``): its
+    feedback reaches the rewriter, so it may restate a stated fact and no other."""
+    from hippo.llm.base import Usage
+    from hippo.verify import build_feedback, judge_spec
+
+    stated = toy.spec_inputs().facts
+    implied = [f for f in toy.facts if f.goal_implied]
+    judge = LeakHuntingJudge(toy.facts)
+
+    def gate(candidate: str) -> GateResult:
+        report = judge_spec(candidate, stated, implied, judge, "judge", Usage(), 1.0)
+        return GateResult(report.gate_passed, build_feedback(report, stated))
+
+    llm = MockLLM()
+    parent = render_composed(toy.spec_inputs(), {**ALL_ON, "acceptance_criteria": False}, FORMATS)
+    variant = ablate_spec(
+        parent,
+        "composed-x",
+        taxonomy.get("edge_cases"),
+        llm,
+        "ablate:drop",
+        gate,
+        lambda text: tag_spec(text, taxonomy),
+        budget_usd=1.0,
+        max_retries=1,
+        interface=toy.interface,
+    )
+    assert variant.gate_passed is False and len(llm.requests) == 2
+    feedback = llm.requests[1]["messages"][-1]["content"]
+    dropped = next(f for f in stated if f.id == "F-006")
+    assert dropped.statement in feedback  # a stated fact, restated for the rewriter
+    seen = json.dumps(llm.requests)
+    assert implied
+    for fact in implied:
+        assert fact.statement not in seen and fact.id not in seen
+
+
 def test_ablation_flags_a_rewrite_that_leaves_the_ingredient_in(toy, taxonomy):
     class Unchanged:
         def complete(self, *, model, system, messages, tools=None, max_tokens=16000):
@@ -412,6 +474,7 @@ def _row(task, fmt, seed, toggles, must, implied, **extra):
         "seed": seed,
         "condition": "clean",
         "budget_profile": "standard",
+        "tests": {},  # a build: a row without it is a spec that was scored and never built
         "facts": {"must": {"pass_rate": must}},
         "goal_implied": {"pass_rate": implied},
         "usage": {"turns": 10 + seed, "output_tokens": 1000, "cost_usd": 0.0},

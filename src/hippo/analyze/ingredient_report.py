@@ -102,7 +102,11 @@ def sections(rows: list[dict[str, Any]], out_dir: Path) -> list[tuple[str, str]]
     """
     import pandas as pd
 
-    tagged = [r for r in rows if (r.get("spec") or {}).get("ingredients") is not None]
+    # Builds only: a spec that was scored and never built (an authority-dose sample)
+    # carries tags too, but has no outcome to model.
+    tagged = [
+        r for r in rows if "tests" in r and (r.get("spec") or {}).get("ingredients") is not None
+    ]
     out: list[tuple[str, str]] = []
     coef_rows: list[dict[str, Any]] = []
     delta_rows: list[dict[str, Any]] = []

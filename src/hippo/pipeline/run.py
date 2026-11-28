@@ -118,6 +118,7 @@ def run_context(ctx: RunContext) -> list[Row]:
     ``PassBusy`` if another process is running the same experiment and pass.
     """
     with run_lock(ctx.store, ctx.cfg.name, ctx.pass_label):
+        ctx.ledger.reseed()  # the context was made before the lock was held
         return _run(ctx)
 
 
@@ -133,12 +134,15 @@ def run_experiment(
     """Run one pass of an experiment and return its rows."""
     check_name(pass_label)  # before any spend: it becomes a report directory
     check_config(cfg)
-    ctx = make_context(
-        cfg,
-        store,
-        pass_label=pass_label,
-        llm_factory=llm_factory,
-        sandbox_factory=sandbox_factory,
-        echo=echo,
-    )
-    return run_context(ctx)
+    # The ledger reads the pass's earlier spend when the context is made, so that
+    # happens under the lock: no other run of this pass can still be charging.
+    with run_lock(store, cfg.name, pass_label):
+        ctx = make_context(
+            cfg,
+            store,
+            pass_label=pass_label,
+            llm_factory=llm_factory,
+            sandbox_factory=sandbox_factory,
+            echo=echo,
+        )
+        return _run(ctx)

@@ -30,6 +30,18 @@ class Usage:
         self.cost_usd += other.cost_usd
 
 
+class BudgetExceeded(RuntimeError):
+    """A stage reached its spend cap and stopped before the next paid call.
+
+    Every budgeted stage raises this one class, so a handler catches it whichever stage
+    stopped. ``usage`` is what the stage had spent, when the stage that raised knows it.
+    """
+
+    def __init__(self, message: str, usage: Usage | None = None) -> None:
+        super().__init__(message)
+        self.usage = usage
+
+
 @dataclass
 class ToolCall:
     id: str

@@ -14,7 +14,7 @@ from pathlib import Path
 
 from pydantic import BaseModel, ValidationError
 
-from hippo.llm.base import LLMClient, Usage
+from hippo.llm.base import BudgetExceeded, LLMClient, Usage
 from hippo.store import hash_text
 from hippo.tasks import Fact
 from hippo.verify.gate import build_report
@@ -26,14 +26,6 @@ JUDGE_MAX_TOKENS = 4000
 # Facts per call: small enough that every verdict fits in JUDGE_MAX_TOKENS.
 BATCH_SIZE = 20
 REPLY_ATTEMPTS = 2
-
-
-class BudgetExceeded(RuntimeError):
-    """The fidelity spend cap was reached. ``usage`` is what was spent before stopping."""
-
-    def __init__(self, message: str, usage: Usage) -> None:
-        super().__init__(message)
-        self.usage = usage
 
 
 class JudgeReplyError(ValueError):

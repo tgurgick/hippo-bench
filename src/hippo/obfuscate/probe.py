@@ -20,8 +20,7 @@ from pathlib import Path
 from pydantic import BaseModel
 
 from hippo.config import ModelRef
-from hippo.extract.judge import BudgetExceeded
-from hippo.llm.base import LLMClient, Usage, get_client
+from hippo.llm.base import BudgetExceeded, LLMClient, Usage, get_client
 from hippo.obfuscate.ask import ask, worst_case_usd
 from hippo.obfuscate.mapping import MAP_JSON, ObfuscationMap
 from hippo.obfuscate.snippet import TARGET_LINES, Snippet, choose_snippet, similarity
