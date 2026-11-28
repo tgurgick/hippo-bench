@@ -9,18 +9,23 @@ reasons behind design changes in [DECISIONS.md](DECISIONS.md).
 
 ## Status
 
-M0 (scaffold) and M1 (toy task end to end) are built. The pipeline renders a spec in two
-formats, builds it in a no-network Docker container, grades it against hidden tests and
-reports must-fact and goal-implied pass rates separately.
+Every milestone's code (M0–M11) is built and runs end to end **with the mock provider**:
+scripted stand-ins for the models. No live model has rendered, written, judged or built
+anything yet, and no paid run has been made. `CLAUDE.md` has the honest per-milestone
+state, and `DECISIONS.md` lists what is waiting on a person (search for "your call").
 
-M2 (ingest and extract) is built too: `hippo ingest repo` fetches a git repo at a pinned
-commit and checks the reference against its own tests in the container, and
-`hippo extract` runs an extraction agent, then gates its facts on a human review table.
-PRDBench turned out not to be usable as a task source (DECISIONS.md D-024), so no real
-tasks are ingested yet.
+What works today, at no cost:
 
-So far it has only been run with the **mock provider**: scripted stand-ins for the
-models. No live model has built anything yet. See `experiments/toy-live.yaml` for that.
+- The clean condition: nine formats, the fidelity gate, two budget profiles, clarify
+  mode, change requests, and grading with trajectory, churn, hygiene, drift and rubric.
+- The HiPPO condition on the toy task's hand-written scenarios: the writer, the
+  `no_spec` baseline, spec scoring, directive calibration and the authority dose.
+- The ingredient track: tagging, ablated variants and the 32-run composed design.
+- The analysis report, with each dev-cycle family reported on its own and no composite.
+
+What a first live run still needs: an `ANTHROPIC_API_KEY`, your review of the five
+hand-written tasks in `pilot_tasks/`, and (for HiPPO on those tasks) scenarios made by
+a live degrader and approved by a person.
 
 ## Setup
 
@@ -46,7 +51,7 @@ stuck. Pull the base image once with a config that has no `credsStore`, then bui
 
 ## Run
 
-Unit tests (no Docker, no API calls):
+Unit tests (no Docker, no API calls; about 8 minutes):
 
 ```bash
 uv run pytest
@@ -58,26 +63,102 @@ Integration tests (need Docker and the image above):
 uv run pytest -m integration
 ```
 
-The toy experiment in Docker, with scripted mock builders, at no cost:
+### Mock experiments (free)
+
+Each runs in Docker with scripted models and writes a report under
+`artifacts/reports/<name>/main/` (`report.html`, `report.md`, `summary.md`,
+`results.jsonl`, charts).
+
+The smallest one, two formats on the toy task:
 
 ```bash
 uv run hippo run experiments/toy.yaml
 ```
 
-A second, independent pass of the same matrix:
+Every clean-condition feature on the toy task:
+
+```bash
+uv run hippo run experiments/toy-full.yaml
+```
+
+The HiPPO condition on the toy task's golden scenarios:
+
+```bash
+uv run hippo run experiments/toy-hippo.yaml
+```
+
+The ingredient track:
+
+```bash
+uv run hippo run experiments/toy-ingredients.yaml
+```
+
+A dress rehearsal of the pilot on the five tasks in `pilot_tasks/` (180 builds, about
+15 minutes):
+
+```bash
+uv run hippo run experiments/pilot-mock.yaml
+```
+
+A second, independent pass of any experiment gets its own label:
 
 ```bash
 uv run hippo run experiments/toy.yaml --pass-label pass2
 ```
 
-With a real model (paid; needs `ANTHROPIC_API_KEY`). Print the estimate first:
+Progress across an experiment's matrix:
+
+```bash
+uv run hippo status experiments/toy-full.yaml
+```
+
+### Live runs (paid; need `ANTHROPIC_API_KEY`)
+
+Always print the estimate first. Every paid command takes `--estimate`, asks before
+spending, and stops at the experiment's `max_cost_usd`.
+
+One live build of the toy task (M1's exit check):
 
 ```bash
 uv run hippo run experiments/toy-live.yaml --estimate
 ```
 
+The clean pilot (M7) is three steps: a calibration pass, setting each task's tight
+budget from it, then the pilot.
+
+```bash
+uv run hippo run experiments/calibration.yaml --estimate
+```
+
+```bash
+uv run hippo calibrate experiments/pilot.yaml --from-experiment pilot-calibration
+```
+
+```bash
+uv run hippo run experiments/pilot.yaml --estimate
+```
+
+The HiPPO pilot (`hippo-pilot.yaml`, `hippo-opinion.yaml`) and the ingredient run
+(`ingredients-v1.yaml`) refuse to start until the pilot tasks have approved scenarios
+and the config names a spec-score judge from a second provider (DECISIONS.md D-041).
+Their `--estimate` says what is missing.
+
+### Working with one stage
+
+Build and grade one spec file by hand:
+
+```bash
+uv run hippo build tests/fixtures/toy_task/specs_golden/wrong_directive/good.md --task path:tests/fixtures/toy_task -c experiments/toy-live.yaml --estimate
+```
+
+Make a scenario for a task, then validate, review and approve it:
+
+```bash
+uv run hippo scenario --help
+```
+
 Ingest a task from a git repo (see `experiments/sources/example.yaml`), then extract
-its facts. Extraction with a real model is paid, so print the estimate first:
+its facts and review them:
 
 ```bash
 uv run hippo ingest repo experiments/sources/example.yaml
@@ -87,26 +168,24 @@ uv run hippo ingest repo experiments/sources/example.yaml
 uv run hippo extract <task-id> -c experiments/extract.yaml --estimate
 ```
 
-```bash
-uv run hippo extract <task-id> -c experiments/extract.yaml --review
-```
+`hippo --help` lists the rest: `render`, `verify`, `obfuscate`, `probe`, `grade`,
+`analyze`, `write`, `specscore`, `change`, `ingredients`.
 
-Edit `tasks/<task-id>/facts_review.md`, then:
-
-```bash
-uv run hippo extract <task-id> --approve
-```
-
-Outputs land in `artifacts/`: `specs/`, `runs/` (transcript, usage, workspace, host-side
-snapshot repo), `grades/`, `reports/<experiment>/<pass>/` and `logs/`.
+Outputs land in `artifacts/`: `specs/`, `written_specs/`, `runs/` (transcript, usage,
+workspace, host-side snapshot repo), `grades/`, `reports/<experiment>/<pass>/` and
+`logs/` (including `spend.jsonl`, the spend ledger).
 
 ## Layout
 
 | Path | What |
 |---|---|
-| `src/hippo/` | The harness: config, store, LLM clients, renderer, sandbox, builders, grader, pipeline, CLI |
-| `tasks/` | Ingested tasks (gitignored) |
-| `formats/` | Format plugins (`raw_facts`, `classic_prd` so far) |
-| `docker/python/` | Base image with a fixed offline wheelhouse |
-| `experiments/` | Experiment configs |
-| `tests/fixtures/toy_task/` | The toy task: goals, facts, interface, reference, hidden tests, mock build scripts |
+| `src/hippo/` | The harness. `pipeline/` runs experiments; one package per stage (`render`, `verify`, `builders`, `grade`, `analyze`, `degrade`, `write`, `specscore`, `ingredients`, `obfuscate`, `changes`, `stakeholder`, `extract`, `sources`); `commands/` holds one CLI subcommand per file |
+| `formats/` | Format plugins: nine formats, the `freeform` writer control and `composed` |
+| `pilot_tasks/` | Five original tasks, each with a reference, hidden tests, a scripted partial build and one change request |
+| `scenarios/recipes/` | Ladder levels, stressors and the authority-dose template |
+| `ingredients/taxonomy.yaml` | The 11 ingredients and their tagging rules |
+| `experiments/` | Experiment configs, mock and live |
+| `docker/` | The base Python image with a fixed offline wheelhouse, and the `claude_code` image (not yet built) |
+| `tests/fixtures/toy_task/` | The toy task: goals, facts, interface, reference, hidden tests, golden scenarios, a change request and mock build scripts |
+| `tasks/` | Tasks ingested from repos (gitignored) |
+| `STANDARDS.md` | The checklist a review pass applies |

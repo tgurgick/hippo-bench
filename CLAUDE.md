@@ -39,15 +39,17 @@ What it's for, in one line: measuring which words in a spec actually improve the
 - API keys come only from the environment and never get written to artifacts.
 
 ## Progress
+A box is ticked only when the milestone's exit criterion in PLAN.md was actually met. "Built" means the code is merged and passes with the mock provider; it has not met a live model unless the line says so. See DECISIONS.md D-028.
+
 - [x] M0 Scaffold
-- [ ] M1 Toy task end-to-end (pipeline built and passing with the mock provider in Docker; the exit criterion still needs one build by a live model: `experiments/toy-live.yaml`)
-- [ ] M2 Ingest + extract (built and passing with the mock provider; PRDBench ruled out in D-024; the exit criterion still needs 5 real tasks chosen, extracted by a live model and approved by a person)
-- [ ] M3 Formats + fidelity
-- [ ] M4 Contamination control
-- [ ] M5 Builders, budgets, clarification, change requests
-- [ ] M6 Grading depth + analysis (trajectory, churn, swirl, dev-cycle profile)
-- [ ] M7 Clean pilot (then the decision point in PLAN.md)
-- [ ] M8 Ladder, stressors, authority dose, degrader
-- [ ] M9 Writer, no_spec baseline, spec scoring, HiPPO analysis
-- [ ] M10 HiPPO pilot (M10a ladder, M10b opinion)
-- [ ] M11 Ingredient track
+- [ ] M1 Toy task end-to-end (built and passing in Docker with the mock provider; the exit criterion still needs one build by a live model: `experiments/toy-live.yaml`)
+- [ ] M2 Ingest + extract (built; PRDBench ruled out in D-024; five original tasks hand-written in `pilot_tasks/` instead, D-029; the exit criterion still needs a live extraction and a person's review of the goal-implied facts)
+- [ ] M3 Formats + fidelity (built: nine formats plus `freeform`, the fidelity gate and re-render loop; the exit criterion needs a live renderer and judge, and a person reading one task in every format)
+- [ ] M4 Contamination control (built; the obfuscated toy task passes its own tests; the probe has only met mock models; the pilot tasks are original and have no rename maps)
+- [ ] M5 Builders, budgets, clarification, change requests (built; both budgets, clarify and the change-request phase run in Docker with mocks; `claude_code` has never run in a container or against the live API)
+- [x] M6 Grading depth + analysis (the all-features toy experiment produces the full report across all six families: `experiments/toy-full.yaml`)
+- [ ] M7 Clean pilot (configs ready: `calibration.yaml`, `pilot.yaml`; a mock dress rehearsal on the five tasks passes: `pilot-mock.yaml`; not run, it is paid)
+- [ ] M8 Ladder, stressors, authority dose, degrader (built; the toy golden scenarios pass every check that needs no model; the pilot tasks have no scenarios yet: those need a live degrader and a person's approval)
+- [ ] M9 Writer, no_spec baseline, spec scoring, HiPPO analysis (built; the toy HiPPO experiment runs end to end in Docker with mocks: `toy-hippo.yaml`; the golden-spec comparison needs a live builder: `hippo build`)
+- [ ] M10 HiPPO pilot (configs ready: `hippo-pilot.yaml`, `hippo-opinion.yaml`; blocked on scenarios for the pilot tasks and on a judge from a second provider, D-041; not run, it is paid)
+- [ ] M11 Ingredient track (built; runs in Docker with mocks: `toy-ingredients.yaml`; `ingredients-v1.yaml` not run, it is paid)
