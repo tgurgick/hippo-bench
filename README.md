@@ -13,6 +13,12 @@ M0 (scaffold) and M1 (toy task end to end) are built. The pipeline renders a spe
 formats, builds it in a no-network Docker container, grades it against hidden tests and
 reports must-fact and goal-implied pass rates separately.
 
+M2 (ingest and extract) is built too: `hippo ingest repo` fetches a git repo at a pinned
+commit and checks the reference against its own tests in the container, and
+`hippo extract` runs an extraction agent, then gates its facts on a human review table.
+PRDBench turned out not to be usable as a task source (DECISIONS.md D-024), so no real
+tasks are ingested yet.
+
 So far it has only been run with the **mock provider**: scripted stand-ins for the
 models. No live model has built anything yet. See `experiments/toy-live.yaml` for that.
 
@@ -70,6 +76,27 @@ With a real model (paid; needs `ANTHROPIC_API_KEY`). Print the estimate first:
 uv run hippo run experiments/toy-live.yaml --estimate
 ```
 
+Ingest a task from a git repo (see `experiments/sources/example.yaml`), then extract
+its facts. Extraction with a real model is paid, so print the estimate first:
+
+```bash
+uv run hippo ingest repo experiments/sources/example.yaml
+```
+
+```bash
+uv run hippo extract <task-id> -c experiments/extract.yaml --estimate
+```
+
+```bash
+uv run hippo extract <task-id> -c experiments/extract.yaml --review
+```
+
+Edit `tasks/<task-id>/facts_review.md`, then:
+
+```bash
+uv run hippo extract <task-id> --approve
+```
+
 Outputs land in `artifacts/`: `specs/`, `runs/` (transcript, usage, workspace, host-side
 snapshot repo), `grades/`, `reports/<experiment>/<pass>/` and `logs/`.
 
@@ -78,6 +105,7 @@ snapshot repo), `grades/`, `reports/<experiment>/<pass>/` and `logs/`.
 | Path | What |
 |---|---|
 | `src/hippo/` | The harness: config, store, LLM clients, renderer, sandbox, builders, grader, pipeline, CLI |
+| `tasks/` | Ingested tasks (gitignored) |
 | `formats/` | Format plugins (`raw_facts`, `classic_prd` so far) |
 | `docker/python/` | Base image with a fixed offline wheelhouse |
 | `experiments/` | Experiment configs |

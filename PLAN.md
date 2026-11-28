@@ -45,7 +45,9 @@ Walk the whole pipeline before making any stage clever.
 - Goal-implied candidates: the extractor proposes them, and a two-reviewer agreement flow records both verdicts and keeps only agreed facts. Target 10–20% of testable facts.
 - Review gate: `hippo extract --review <task>` writes `facts_review.md` (goals, facts, goal-implied candidates) as an editable table. `hippo extract --approve <task>` re-parses it and sets `facts_approved`.
 
-**Exit:** 5 PRDBench tasks ingested, extracted and approved, each with goals and ≥2 agreed goal-implied facts.
+**Spike result (2026-11-28):** PRDBench publishes no reference implementations, so pilot tasks come through the `repo` adapter (DECISIONS.md D-024).
+
+**Exit:** 5 tasks ingested through the `repo` adapter, extracted and approved, each with goals and ≥2 agreed goal-implied facts.
 
 ## M3 — Formats + fidelity (2 days)
 - The format plugin loader (SPEC §3.4), with all 9 initial formats. Each format must convey goals in its own way.

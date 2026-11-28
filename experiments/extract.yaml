@@ -1,0 +1,8 @@
+# Config for `hippo extract`. Paid: run with --estimate first.
+extractor: {provider: anthropic, model: claude-sonnet-5-5}
+# Optional first reviewer for goal-implied candidates and the interface check. It must
+# come from a different provider than the extractor, and its model needs a price in
+# src/hippo/llm/base.py. Without it, two people fill in the r1 and r2 columns.
+# judge: {provider: openai, model: <pin>}
+budget: {max_turns: 60, max_output_tokens: 200000, max_wall_clock_s: 2700, max_cost_usd: 5}
+max_cost_usd: 6   # per task: agent plus judge

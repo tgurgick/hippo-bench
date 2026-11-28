@@ -41,7 +41,7 @@ What it's for, in one line: measuring which words in a spec actually improve the
 ## Progress
 - [x] M0 Scaffold
 - [ ] M1 Toy task end-to-end (pipeline built and passing with the mock provider in Docker; the exit criterion still needs one build by a live model: `experiments/toy-live.yaml`)
-- [ ] M2 Ingest + extract
+- [ ] M2 Ingest + extract (built and passing with the mock provider; PRDBench ruled out in D-024; the exit criterion still needs 5 real tasks chosen, extracted by a live model and approved by a person)
 - [ ] M3 Formats + fidelity
 - [ ] M4 Contamination control
 - [ ] M5 Builders, budgets, clarification, change requests

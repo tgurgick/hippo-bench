@@ -7,9 +7,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
-import yaml
 from pydantic import BaseModel, ConfigDict, Field
 
+from hippo.sources.base import TaskMeta, read_meta
 from hippo.store import digest, hash_dir
 
 Category = Literal[
@@ -66,6 +66,7 @@ class Task:
     goals: tuple[Goal, ...]
     facts: tuple[Fact, ...]
     interface: str
+    meta: TaskMeta | None = None
 
     @property
     def tests_dir(self) -> Path:
@@ -89,7 +90,7 @@ class Task:
 
 def load_task(root: Path) -> Task:
     root = Path(root)
-    meta = yaml.safe_load((root / "task.yaml").read_text())
+    meta = read_meta(root)
     goals = tuple(Goal.model_validate(g) for g in json.loads((root / "goals.json").read_text()))
     facts = tuple(
         Fact.model_validate_json(line)
@@ -97,12 +98,13 @@ def load_task(root: Path) -> Task:
         if line.strip()
     )
     task = Task(
-        id=meta["id"],
+        id=meta.id,
         root=root,
-        test_cmd=meta["test_cmd"],
+        test_cmd=meta.test_cmd,
         goals=goals,
         facts=facts,
         interface=(root / "interface.md").read_text(),
+        meta=meta,
     )
     problems = validate_task(task)
     if problems:
@@ -110,12 +112,35 @@ def load_task(root: Path) -> Task:
     return task
 
 
-def resolve_task(ref: str) -> Task:
-    """Resolve a task reference from an experiment config."""
+TASK_SOURCES = ("repo", "prdbench")
+
+
+def task_dir(ref: str, tasks_dir: Path = Path("tasks")) -> Path:
+    """Where an ingested task lives: ``repo:foo`` -> ``tasks/foo``, ``prdbench:7`` ->
+    ``tasks/prdbench_7``."""
+    kind, _, value = ref.partition(":")
+    if kind == "repo":
+        return Path(tasks_dir) / value
+    if kind == "prdbench":
+        return Path(tasks_dir) / f"prdbench_{value}"
+    raise ValueError(f"unknown task source {kind!r} in {ref!r}; use path:, repo: or prdbench:")
+
+
+def resolve_task(ref: str, tasks_dir: Path = Path("tasks")) -> Task:
+    """Resolve a task reference from an experiment config.
+
+    Ingested tasks must have passed the human review gate; an unapproved fact inventory
+    is not an experimental control.
+    """
     kind, _, value = ref.partition(":")
     if kind == "path":
         return load_task(Path(value))
-    raise NotImplementedError(f"task source '{kind}' arrives in M2 (got {ref!r})")
+    root = task_dir(ref, tasks_dir)
+    if not (root / "task.yaml").exists():
+        raise FileNotFoundError(f"{ref} is not ingested yet ({root}); run 'hippo ingest' first")
+    if not read_meta(root).facts_approved:
+        raise ValueError(f"{ref} has no approved facts; run 'hippo extract --approve' first")
+    return load_task(root)
 
 
 def validate_task(task: Task) -> list[str]:

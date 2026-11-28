@@ -4,6 +4,10 @@ Two behaviours, chosen by the request:
 
 * No tools (render): echo the text between ``<skeleton>`` tags, so a rendered spec is
   the format's own skeleton.
+* No tools, model ``verdict:yes`` or ``verdict:no`` (judge): a fixed JSON verdict.
+* Tools, model ``extract:<task dir>`` (extraction agent): replays that directory's
+  ``goals.json`` and ``facts.jsonl`` through the agent's tools, proposing every
+  goal-implied fact as a candidate.
 * Tools (build): the model id is ``script:<dir>``. Each turn writes the next file from
   that directory with ``write_file``, then lists the workspace, then says DONE. The
   reply depends only on how many assistant turns the conversation already holds, so the
@@ -12,6 +16,7 @@ Two behaviours, chosen by the request:
 
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 from typing import Any
@@ -19,6 +24,8 @@ from typing import Any
 from hippo.llm.base import LLMResponse, ToolCall, Usage
 
 SCRIPT_PREFIX = "script:"
+EXTRACT_PREFIX = "extract:"
+VERDICT_PREFIX = "verdict:"
 
 
 def _script_files(model: str) -> list[tuple[str, str]]:
@@ -48,9 +55,36 @@ class MockLLM:
         max_tokens: int = 16000,
     ) -> LLMResponse:
         self.requests.append({"model": model, "system": system, "messages": messages})
+        if model.startswith(VERDICT_PREFIX):
+            yes = model == VERDICT_PREFIX + "yes"
+            reply = {"agree": yes, "verdict": "surface" if yes else "behavior", "reason": "mock"}
+            return _response("", json.dumps(reply), [], "end_turn")
         if not tools:
             return self._render(messages)
+        if model.startswith(EXTRACT_PREFIX):
+            return self._extract(Path(model[len(EXTRACT_PREFIX) :]), messages)
         return self._build(model, messages)
+
+    def _extract(self, root: Path, messages: list[dict[str, Any]]) -> LLMResponse:
+        step = sum(1 for m in messages if m["role"] == "assistant")
+        if step == 0:
+            call = ToolCall("mock_0", "list_dir", {"path": "."})
+        elif step == 1:
+            goals = json.loads((root / "goals.json").read_text())
+            call = ToolCall("mock_1", "set_goals", {"goals": goals})
+        elif step == 2:
+            facts = []
+            for line in (root / "facts.jsonl").read_text().splitlines():
+                if line.strip():
+                    fact = json.loads(line)
+                    fact["goal_implied_candidate"] = fact.pop("goal_implied", False)
+                    facts.append(fact)
+            call = ToolCall("mock_2", "add_facts", {"facts": facts})
+        elif step == 3:
+            call = ToolCall("mock_3", "finish", {})
+        else:
+            return _response("", "DONE", [], "end_turn")
+        return _response("", f"Calling {call.name}.", [call], "tool_use")
 
     def _render(self, messages: list[dict[str, Any]]) -> LLMResponse:
         content = messages[-1]["content"]

@@ -123,12 +123,44 @@ All entries below come from the pre-build design review on 2026-11-28. Entries m
 - **Rationale:** Exercises every stage, including the separation of must-fact and goal-implied scores, at no cost. It says nothing about how a real model behaves.
 
 ## D-023 · 2026-11-28 · Known gaps left for later milestones
-- **Base image digest:** `docker/python/Dockerfile` pins a tag, not a digest. Pin the digest before M7.
+- **Base image digest:** fixed; `docker/python/Dockerfile` now pins the base by digest.
 - **Prompt caching:** the Anthropic client doesn't use it yet, so cost accounting is exact but builds cost more than they need to. Revisit in M5 with cache-aware accounting.
 - **Cost estimate:** the expected figure is 40% of each build's cap, a placeholder until M5 calibrates it.
 - **Token counts:** spec length is characters ÷ 4 until M3.
 - **OpenAI client:** text only, no tools. Its models have no prices on file, so they can't be used for paid calls yet.
 - **LLM disk cache:** render calls are cached by the store's spec key (model, format hash, input hash) rather than by a separate cache layer.
+
+## D-024 · 2026-11-28 · PRDBench cannot supply tasks; pilot tasks come through the `repo` source (your call)
+- **Issue:** The M2 spike checked the public PRDBench release (`github.com/AGI-Eval-Official/PRDBench` at `050bbcb`, and the Hugging Face copy). Each of the 50 tasks ships a PRD and an evaluation plan but **no reference implementation**. About two thirds of the criteria are shell or file comparisons whose expected output is a sentence scored by an LLM judge. The pytest files that exist import module names from the withheld code, and at least one is a placeholder (`assert True == True`). The README says MIT, but there is no LICENSE file.
+- **Decision:** `sources/prdbench.py` exists and refuses with this reason. Pilot tasks are sourced through the `repo` adapter, as PLAN.md M2 prescribes for this outcome. `prdbench:NNN` ids in SPEC §4's example configs are now stale; I left them, pending your choice of tasks.
+- **Rationale:** A task needs a reference and a deterministic test suite. PRDBench has neither in public.
+- **Needs you:** five repos (or the criteria for picking them): small CLI or file-processing tools, permissive license, 15+ mostly black-box tests that run offline on the wheelhouse. Writing five small original tasks in the toy task's style is the alternative; it removes contamination risk but costs authoring time.
+
+## D-025 · 2026-11-28 · M2 started before M1's live-model exit criterion
+- **Issue:** CLAUDE.md says to finish a milestone's exit criteria before the next. M1 still needs one build by a live model, which needs an API key.
+- **Decision:** M2 was built on your instruction ("Start M2"). M1 stays unchecked.
+- **Rationale:** Nothing in M2 depends on the live build; both wait on the same key.
+
+## D-026 · 2026-11-28 · Ingest details
+- **Pinned commits:** the `repo` source takes a full 40-character SHA, never a branch or tag.
+- **No repo code runs on the host.** Ingest fetches and copies files only. The reference is checked against its own hidden tests in the no-network container (`hippo ingest` does this by default; `--no-validate` skips it), and the result is stored as `reference_passes` in `task.yaml`.
+- **Layout:** one hidden directory becomes `tests/` itself; several hidden paths keep their repo-relative paths under `tests/`. Symlinks are not copied.
+- **`test_cmd` placeholders:** `{workspace}` joins `{tests_dir}` and `{junit}`, for suites that must run from the project root.
+- **Test ids** are `file.py::test` or `file.py::Class::test`, read from the test files with `ast` (nothing is executed). Parametrized cases fold into one id, and the worst outcome wins. Two test files with the same name fail ingest, since their ids would collide.
+- **White-box tagging** is per file: a test file that imports one of the reference's own top-level modules is listed in `task.yaml` under `whitebox_tests`. Reporting them separately is M6 work.
+- **Task directories** are written directly under `tasks/<id>/`, as SPEC §3.1 lays out, not through the content-addressed store. Extraction drafts do go through the store (`artifacts/extract/<key>/`).
+
+## D-027 · 2026-11-28 · Extract details the spec left open
+- **Agent tools:** besides the three read-only tools, the extractor records its work through `set_goals`, `add_facts`, `remove_facts` and `finish`. `finish` runs the checks and hands failures back, so the agent fixes coverage gaps itself. The agent proposes candidates with `goal_implied_candidate`; it can't set `goal_implied`.
+- **Two reviewers:** SPEC §3.2 allows two people, or one person plus a judge model. The review table has `r1` and `r2` columns. If a judge is configured it fills `r1` and that verdict can't be edited; a person fills `r2`. With no judge, two people fill both. A fact is goal-implied only on two `yes` verdicts. Both verdicts are written to `goal_implied_review.json`.
+- **Judge independence:** the judge must use a different provider than the extractor (my reading of "a different model family"). It sees goal and fact statements only, one item per call.
+- **Interface surface check:** whether an `interface` fact describes behavior is a judgement, so the judge makes it. A `behavior` verdict blocks approval until the fact is reworded or recategorised. Interface facts with no verdict (no judge, or edited after judging) need a ticked confirmation box in the review file.
+- **Candidates count as goal-implied for the straddle check** before review, since any of them might be agreed.
+- **`interface.md`** is generated at approval as a bullet list of the `interface` facts' statements.
+- **Fact-to-goal linkage** fails approval rather than only flagging, because a task with an unlinked fact doesn't load.
+- **Experiments refuse unapproved tasks:** `repo:<id>` resolves only when `facts_approved` is true.
+- **Cost:** `hippo extract` has `--estimate`, a per-task cap (`max_cost_usd`, agent plus judge) and the same 40% placeholder for the expected figure.
+- **Mock:** `extract:<task dir>` replays a hand-written inventory through the agent's tools; `verdict:yes|no` is a fixed judge.
 
 ---
 

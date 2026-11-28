@@ -1,0 +1,10 @@
+# A `repo` task source for `hippo ingest repo`. Replace every value.
+id: example_task
+repo_url: https://example.com/owner/project.git
+commit: "0000000000000000000000000000000000000000"   # full SHA, never a branch
+language: python
+# Placeholders: {tests_dir}, {workspace}, {junit}. Runs in a no-network container.
+test_cmd: "python -m pytest {tests_dir} -q -p no:cacheprovider --junitxml={junit}"
+entrypoints: ["python -m project"]
+hidden_test_paths: ["tests/"]
+license: MIT
