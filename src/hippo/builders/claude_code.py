@@ -22,8 +22,8 @@ from pathlib import Path
 from typing import Any
 
 from hippo.builders.bare import SYSTEM_TEMPLATE, BuildResult
-from hippo.builders.base import snapshot_workspace
 from hippo.builders.proxy import REFUSAL_COST, REFUSAL_TOKENS, REFUSAL_WALL, BuildProxy
+from hippo.builders.snapshots import snapshot_workspace
 from hippo.config import Budget
 from hippo.sandbox.base import Sandbox
 
@@ -278,32 +278,3 @@ def run_claude_code_build(
         )
     )
     return result
-
-
-@dataclass
-class ClaudeCodeBuilder:
-    """The ``claude_code`` builder behind the shared ``Builder`` interface."""
-
-    model: str
-    proxy: BuildProxy
-    name: str = "claude_code"
-
-    def build(
-        self,
-        *,
-        spec_text: str,
-        sandbox: Sandbox,
-        budget: Budget,
-        run_dir: Path,
-        seed: int = 0,
-        snapshot_every: int = 5,
-    ) -> BuildResult:
-        return run_claude_code_build(
-            spec_text=spec_text,
-            sandbox=sandbox,
-            proxy=self.proxy,
-            model=self.model,
-            budget=budget,
-            run_dir=run_dir,
-            snapshot_every=snapshot_every,
-        )

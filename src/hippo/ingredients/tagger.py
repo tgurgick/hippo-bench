@@ -12,9 +12,8 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from hippo.extract.judge import BudgetExceeded
 from hippo.ingredients.taxonomy import Ingredient, Taxonomy
-from hippo.llm.base import LLMClient, Usage
+from hippo.llm.base import BudgetExceeded, LLMClient, Usage
 from hippo.store import hash_text
 
 JUDGE_PROMPT = (Path(__file__).parent / "tagger_judge.md").read_text().strip()

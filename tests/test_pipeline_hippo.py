@@ -150,11 +150,21 @@ def test_hippo_report_renders_its_sections_and_no_composite(flow):
         "## Directive calibration matrix",
         "## Robustness gap",
         "## Writer as a factor",
+        "## Spec score: Decision recall",
+        "## Spec score: Hedge density (diagnostic only)",
     ):
         assert title in report
     everything = report + (out / "summary.md").read_text() + json.dumps(rows)
     assert "composite" not in everything.lower() and "overall score" not in everything.lower()
     assert len((out / "results.jsonl").read_text().splitlines()) == len(rows)
+    # The summary never averages the clean build of a format with its hippo builds.
+    summary = json.loads((out / "summary.json").read_text())
+    assert sum(s["builds"] for s in summary) == len(rows)
+    assert {(s["condition"], s["level"]) for s in summary} == {("clean", "-"), ("hippo", "L1")}
+    assert all(s["builds"] == 2 for s in summary if s["condition"] == "hippo")  # two scenarios
+    for row in rows:
+        if row["condition"] == "hippo":
+            assert set(row["hippo"]["scored_must"]) <= set(row["facts"]["outcomes"])
 
 
 def test_rerun_does_no_new_work(flow):
@@ -248,9 +258,16 @@ def dose_config(task_dir: Path = TOY, **over: Any) -> ExperimentConfig:
     return hippo_config(task_dir, **(base | over))
 
 
-def test_authority_dose_scores_specs_without_building_them(tmp_path):
+@pytest.fixture(scope="module")
+def dose_flow(tmp_path_factory):
+    """One serial run of the dose config, shared by the tests that only read its rows."""
     cfg = dose_config()
-    rows = run_experiment(cfg, Store(tmp_path), echo=quiet)
+    store = Store(tmp_path_factory.mktemp("dose") / "artifacts")
+    return cfg, run_experiment(cfg, store, echo=quiet)
+
+
+def test_authority_dose_scores_specs_without_building_them(dose_flow):
+    _, rows = dose_flow
     built, scored = builds(rows), [r for r in rows if "tests" not in r]
     # Two scenarios x two variants x two writer samples, scored and not built.
     assert len(scored) == 2 * 2 * 2
@@ -286,14 +303,30 @@ def test_dose_integrity_failure_aborts_before_anything_is_written(tmp_path):
     assert not (store.root / "written_specs").exists() and not (store.root / "runs").exists()
 
 
-def test_concurrency_4_gives_the_same_rows_in_the_same_order(tmp_path):
-    cfg = dose_config(conditions=["clean", "hippo"], formats=["raw_facts", "freeform"])
-    serial = run_experiment(cfg, Store(tmp_path / "one"), echo=quiet)
+def test_the_dose_needs_a_dosed_decoy_beside_the_dosed_wrong_directive(tmp_path):
+    task_dir = toy_copy(tmp_path)
+    decoy = task_dir / "scenarios" / DECOY
+    shutil.rmtree(decoy / "dose")
+    (decoy / "dose.json").unlink()
+    approve(decoy)  # still an approved decoy scenario, only no longer a dosed one
+    cfg = dose_config(task_dir)
+    store = Store(tmp_path / "artifacts")
+    missing = "\n".join(estimate(cfg, store).missing)
+    assert "no approved scenario with authority-dose templates for a decoy directive" in missing
+    assert "for a wrong directive" not in missing
+    with pytest.raises(ValueError, match="templates for a decoy directive"):
+        run_experiment(cfg, store, echo=quiet)
+    assert not (store.root / "written_specs").exists() and not (store.root / "runs").exists()
+    assert not estimate(dose_config(), store).missing  # the toy task has both kinds dosed
+
+
+def test_concurrency_4_gives_the_same_rows_in_the_same_order(dose_flow, tmp_path):
+    cfg, serial = dose_flow
     parallel = run_experiment(
-        cfg.model_copy(update={"concurrency": 4}), Store(tmp_path / "four"), echo=quiet
+        cfg.model_copy(update={"concurrency": 4}), Store(tmp_path), echo=quiet
     )
-    # One clean cell; two scenarios x two formats; and the dose's other variant of each.
-    assert len(builds(serial)) == 1 + 2 * 2 + 2 * 2
+    # Two scenarios, and the dose's other variant of each; then the scored-only samples.
+    assert len(builds(serial)) == 2 + 2 and len(serial) == 4 + 8
     assert comparable(parallel) == comparable(serial)
 
 

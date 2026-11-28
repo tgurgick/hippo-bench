@@ -21,7 +21,7 @@ def command(
 
     Each builder model gets two calls and no tools. The experiment's max_cost_usd caps it.
     """
-    from hippo.extract.judge import BudgetExceeded
+    from hippo.llm.base import BudgetExceeded
     from hippo.obfuscate import probe
     from hippo.obfuscate.mapping import MapError
     from hippo.obfuscate.snippet import SnippetError

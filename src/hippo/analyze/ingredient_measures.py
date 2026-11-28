@@ -10,6 +10,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
+from hippo.analyze.hippo_rows import row_must_rate
 from hippo.analyze.swirl import (
     mean_pass_rate,
     normalized_divergence,
@@ -47,50 +48,14 @@ def _at(*path: str) -> Callable[[Row], float | None]:
 
 
 MEASURES: tuple[Measure, ...] = (
-    Measure("Quality", "must-fact pass rate", "standard", _at("facts", "must", "pass_rate")),
+    # A hippo build's must-fact rate leaves out the facts its scenario withholds.
+    Measure("Quality", "must-fact pass rate", "standard", row_must_rate),
     Measure("Goal clarity", "goal-implied pass rate", "standard", _at("goal_implied", "pass_rate")),
     Measure(
         "Prioritization",
         "must-fact pass rate, tight budget",
         "tight",
-        _at("facts", "must", "pass_rate"),
-    ),
-    Measure("Swirl", "normalized outcome divergence", "standard", None),
-    Measure("Efficiency", "turns", "standard", _at("usage", "turns")),
-    Measure("Efficiency", "output tokens", "standard", _at("usage", "output_tokens")),
-    Measure("Efficiency", "cost (USD)", "standard", _at("usage", "cost_usd")),
-    Measure(
-        "Efficiency",
-        "turns to first passing must-test",
-        "standard",
-        _at("trajectory", "turns_to_first_must_pass"),
-    ),
-    Measure("Efficiency", "churn ratio", "standard", _at("churn", "ratio")),
-    Measure(
-        "Changeability", "change-request pass rate", "standard", _at("change_request", "pass_rate")
-    ),
-    Measure(
-        "Changeability",
-        "change-request regression rate",
-        "standard",
-        _at("change_request", "regression_rate"),
-    ),
-    Measure("Changeability", "change-request turns", "standard", _at("change_request", "turns")),
-    Measure(
-        "Changeability", "change-request cost (USD)", "standard", _at("change_request", "cost_usd")
-    ),
-)
-FAMILIES: tuple[str, ...] = tuple(dict.fromkeys(m.family for m in MEASURES))
-
-
-MEASURES: tuple[Measure, ...] = (
-    Measure("Quality", "must-fact pass rate", "standard", _at("facts", "must", "pass_rate")),
-    Measure("Goal clarity", "goal-implied pass rate", "standard", _at("goal_implied", "pass_rate")),
-    Measure(
-        "Prioritization",
-        "must-fact pass rate, tight budget",
-        "tight",
-        _at("facts", "must", "pass_rate"),
+        row_must_rate,
     ),
     Measure("Swirl", "normalized outcome divergence", "standard", None),
     Measure("Efficiency", "turns", "standard", _at("usage", "turns")),

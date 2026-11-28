@@ -11,7 +11,8 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
-from hippo.analyze.hippo_metrics import directive_outcomes, flagged_recovered, must_pass_rate
+from hippo.analyze.hippo_metrics import directive_outcomes, flagged_recovered, scored_must_ids
+from hippo.analyze.hippo_rows import clean_rate_like, mean, rate_over
 from hippo.config import BuilderRef, ExperimentConfig, Profile
 from hippo.degrade.manifest import Manifest
 from hippo.degrade.scenario import Scenario
@@ -44,8 +45,11 @@ def finish_row(
         revealed = row["clarify"]["facts_revealed"]
         recovered = asdict(flagged_recovered(manifest, flagged, revealed, outcomes))
     must_ids = [f.id for f in task.facts if f.priority == "must"]
+    scored = scored_must_ids(outcomes, manifest, must_ids)
     row["hippo"] = {
-        "must_pass_rate": must_pass_rate(outcomes, manifest, must_ids),
+        "must_pass_rate": rate_over(outcomes, scored),
+        # The facts the rate is over, so a clean rate it is compared with can match it.
+        "scored_must": scored,
         "ceiling": None,
         "flagged_recovered": recovered,
     }
@@ -145,15 +149,18 @@ def hippo_planned(ctx: RunContext, found: list[TaskScenarios]) -> Planned:
 
 def fill_ceilings(rows: list[Row]) -> None:
     """Set each hippo build's ``ceiling``: the mean clean ``raw_facts`` must-fact rate of
-    the same task, builder and budget profile in this run, or ``None`` without one."""
-    clean: dict[tuple[str, str, str, str], list[float]] = {}
+    the same task, builder and budget profile in this run, or ``None`` without one.
+
+    The clean rate is taken over the facts the hippo build is scored on. A fact the
+    scenario withholds is in neither, so the ceiling and the rate it bounds share a
+    denominator (SPEC §3.9.8).
+    """
+    clean: dict[tuple[str, str, str, str], list[Row]] = {}
     for r in rows:
         if r.get("condition", "clean") == "clean" and r.get("format") == "raw_facts":
-            rate = r["facts"]["must"]["pass_rate"]
-            if rate is not None:
-                key = (r["task"], r["builder"], r["model"], r["budget_profile"])
-                clean.setdefault(key, []).append(rate)
+            key = (r["task"], r["builder"], r["model"], r["budget_profile"])
+            clean.setdefault(key, []).append(r)
     for r in rows:
         if "hippo" in r and "tests" in r:
-            rates = clean.get((r["task"], r["builder"], r["model"], r["budget_profile"]))
-            r["hippo"]["ceiling"] = round(sum(rates) / len(rates), 4) if rates else None
+            same = clean.get((r["task"], r["builder"], r["model"], r["budget_profile"]), [])
+            r["hippo"]["ceiling"] = mean(clean_rate_like(c, r) for c in same)

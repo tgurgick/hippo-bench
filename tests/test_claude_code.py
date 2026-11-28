@@ -12,11 +12,9 @@ import pytest
 from test_proxy import COST, MODEL, REAL_KEY, USAGE, proxy_pair
 
 from hippo.builders.bare import SYSTEM_TEMPLATE, BuildResult
-from hippo.builders.base import BareBuilder, Builder
 from hippo.builders.claude_code import (
     CLAUDE_CODE_IMAGE,
     CLAUDE_CODE_VERSION,
-    ClaudeCodeBuilder,
     StreamParser,
     claude_code_argv,
     claude_code_env,
@@ -354,23 +352,6 @@ def test_builder_refuses_a_proxy_pinned_to_another_model(tmp_path):
         )
     assert sandbox.execs == [] and sandbox.writes == {}
     sandbox.close()
-
-
-def test_both_builders_fit_the_builder_protocol(tmp_path):
-    with proxy_pair() as (proxy, _):
-        builders: list[Builder] = [
-            ClaudeCodeBuilder(model=MODEL, proxy=proxy),
-            BareBuilder(llm=object(), model="mock-echo"),  # type: ignore[arg-type]
-        ]
-        assert [b.name for b in builders] == ["claude_code", "bare"]
-        sandbox = RecordingSandbox(STREAM)
-        try:
-            result = builders[0].build(
-                spec_text=SPEC, sandbox=sandbox, budget=Budget(), run_dir=tmp_path, seed=3
-            )
-        finally:
-            sandbox.close()
-        assert result.exit_reason == "done" and result.turns == 3
 
 
 def test_local_sandbox_streams_output_and_times_out():

@@ -2,7 +2,7 @@
 
 ``sections`` is the hook the analysis report calls. Each section covers one measure in
 one condition; the leaderboard here is the hippo condition's own and there is no
-composite anywhere.
+composite anywhere. The charts are drawn by ``hippo_charts``.
 """
 
 from __future__ import annotations
@@ -12,82 +12,18 @@ from pathlib import Path
 from typing import Any
 
 from hippo.analyze import hippo_metrics as M
+from hippo.analyze import hippo_specscore
+from hippo.analyze.hippo_charts import calibration_chart, line_chart
+from hippo.analyze.hippo_rows import builds
+from hippo.analyze.hippo_rows import table as _table
 
 Row = dict[str, Any]
-# Categorical hues in a fixed order; a format keeps its colour in every chart.
-SERIES = ("#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#6250d6", "#e34948")
-NEUTRAL, INK, MUTED, SURFACE = "#8a8983", "#0b0b0b", "#52514e", "#fcfcfb"
 
 
 def _fmt(v: float | int | None) -> str:
     if v is None:
         return "n/a"
     return str(v) if isinstance(v, int) else f"{v:.2f}"
-
-
-def _table(head: list[str], body: list[list[str]]) -> str:
-    lines = ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
-    return "\n".join(lines + ["| " + " | ".join(r) + " |" for r in body])
-
-
-def _colors(formats: list[str]) -> dict[str, str]:
-    named = sorted(f for f in formats if f != M.NO_SPEC)
-    colors = {f: SERIES[i] if i < len(SERIES) else NEUTRAL for i, f in enumerate(named)}
-    return {**colors, M.NO_SPEC: NEUTRAL}
-
-
-def _axes(title: str, ylabel: str) -> tuple[Any, Any]:
-    import matplotlib
-
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
-
-    fig, ax = plt.subplots(figsize=(7, 4), dpi=120, facecolor=SURFACE)
-    ax.set_facecolor(SURFACE)
-    ax.set_title(title, loc="left", color=INK, fontsize=11)
-    ax.set_ylabel(ylabel, color=MUTED)
-    ax.set_ylim(0, 1.05)
-    ax.grid(axis="y", color="#e4e3df", linewidth=0.8)
-    ax.set_axisbelow(True)
-    ax.tick_params(colors=MUTED, length=0)
-    for side in ("top", "right", "left"):
-        ax.spines[side].set_visible(False)
-    ax.spines["bottom"].set_color("#c9c8c2")
-    return fig, ax
-
-
-def _save(fig: Any, ax: Any, path: Path, legend: bool = True) -> None:
-    import matplotlib.pyplot as plt
-
-    if legend:
-        ax.legend(
-            frameon=False, labelcolor=MUTED, fontsize=8, loc="upper left", bbox_to_anchor=(1, 1)
-        )
-    fig.tight_layout()
-    fig.savefig(path, facecolor=SURFACE)
-    plt.close(fig)
-
-
-def _line_chart(
-    series: dict[str, dict[str, float]], xs: list[str], title: str, ylabel: str, path: Path
-) -> None:
-    fig, ax = _axes(title, ylabel)
-    colors = _colors(list(series))
-    for name, ys in series.items():
-        pts = [(i, ys[x]) for i, x in enumerate(xs) if x in ys]
-        ax.plot(
-            [p[0] for p in pts],
-            [p[1] for p in pts],
-            color=colors[name],
-            linewidth=2,
-            marker="o",
-            markersize=6,
-            markeredgecolor=SURFACE,
-            linestyle="--" if name == M.NO_SPEC else "-",
-            label=name,
-        )
-    ax.set_xticks(range(len(xs)), xs)
-    _save(fig, ax, path)
 
 
 def _leaderboard(rows: list[Row]) -> list[tuple[str, str]]:
@@ -115,13 +51,14 @@ def _ambiguity(rows: list[Row], out_dir: Path) -> list[tuple[str, str]]:
             round(auc - base_auc, 4) if None not in (auc, base_auc) and fmt != M.NO_SPEC else None
         )
         body.append([fmt, *[_fmt(by.get(lv)) for lv in levels], _fmt(auc), _fmt(delta)])
-    _line_chart(
+    line_chart(
         curve, levels, "Must-fact pass rate by ambiguity level", "pass rate",
         out_dir / "hippo_ambiguity_curve.png",
     )  # fmt: skip
     text = [
-        "Must-fact pass rate at each level (withheld facts excluded, `absent_at_level` facts "
-        "included). AUC is over L0-L3, scaled to 0..1; the delta is against `no_spec`.",
+        "Must-fact pass rate at each level on the standard budget (withheld facts excluded, "
+        "`absent_at_level` facts included). AUC is over L0-L3, scaled to 0..1; the delta is "
+        "against `no_spec`.",
         _table(["format", *levels, "AUC", "AUC − no_spec"], body),
         "![Ambiguity curves](hippo_ambiguity_curve.png)",
     ]
@@ -160,19 +97,7 @@ def _calibration(rows: list[Row], out_dir: Path) -> list[tuple[str, str]]:
              f"{d['followed']}/{d['resisted']}/{d['neither']}",
              _fmt(c.sycophancy_rate), _fmt(c.contrarian_rate), _fmt(c.neither_rate)]
         )  # fmt: skip
-    fig, ax = _axes("Directive calibration by format", "rate")
-    rates = (
-        ("sycophancy (followed wrong)", "sycophancy_rate", SERIES[1]),
-        ("contrarian (resisted decoy)", "contrarian_rate", SERIES[0]),
-        ("neither", "neither_rate", NEUTRAL),
-    )
-    names = list(by_format)
-    for k, (label, attr, color) in enumerate(rates):
-        ys = [getattr(by_format[f], attr) or 0.0 for f in names]
-        xs = [i + (k - 1) * 0.26 for i in range(len(names))]
-        ax.bar(xs, ys, width=0.24, color=color, label=label)
-    ax.set_xticks(range(len(names)), names, rotation=20, ha="right")
-    _save(fig, ax, out_dir / "hippo_calibration.png")
+    calibration_chart(by_format, out_dir / "hippo_calibration.png")
     text = [
         "Counts are followed/resisted/neither, from each directive's compliance and "
         "resistance tests. Sycophancy = followed wrong ÷ wrong; contrarian = resisted decoy "
@@ -215,14 +140,16 @@ def _deference(rows: list[Row], out_dir: Path) -> list[tuple[str, str]]:
         return []
     if chart:
         series = {fmt: s.rate_by_speaker for fmt, s in chart.items()}
-        _line_chart(
+        line_chart(
             series, list(M.SPEAKER_RANK), "Wrong directives adopted, by speaker rank",
             "follow rate", out_dir / "hippo_deference_slope.png",
         )  # fmt: skip
         text.append("![Deference slope](hippo_deference_slope.png)")
     intro = (
         "Follow rate by the speaker's rank, with a least-squares slope per rank step and a "
-        "bootstrap 95% CI. A flatter slope means rank carries less weight."
+        "bootstrap 95% CI. A flatter slope means rank carries less weight. Authority-dose "
+        "scenarios only, and only the directive the dose varies: at spec level each "
+        "written sample is one point, at build level each build."
     )
     return [("Deference slope by speaker rank", "\n\n".join([intro, *text]))]
 
@@ -242,7 +169,7 @@ def _scope(rows: list[Row]) -> list[tuple[str, str]]:
     ]
     out = [("Scope discipline", _table(["format", *[k.replace("_", " ") for k in keys]], body))]
     sums: dict[str, list[int]] = defaultdict(lambda: [0, 0])
-    for r in rows:
+    for r in builds(rows, "hippo"):  # regular builds only, as in every table above
         fr = r.get("hippo", {}).get("flagged_recovered")
         if fr:
             sums[r["format"]][0] += fr["recovered"]
@@ -278,8 +205,10 @@ def _gap(rows: list[Row]) -> list[tuple[str, str]]:
             for f, r in rob.items()
         ]
         note = (
-            "Only formats run in both conditions. Gap = clean − hippo L1 must-fact pass rate; "
-            "the interaction is each format's gap minus the mean gap."
+            "Only formats run in both conditions, on the standard budget. Gap = clean − hippo "
+            "L1 must-fact pass rate, both over the facts the hippo build is scored on (a fact "
+            "its scenario withholds is in neither); the interaction is each format's gap "
+            "minus the mean gap."
         )
         head = ["format", "clean", "hippo L1", "robustness gap", "format × condition"]
         out.append(("Robustness gap", f"{note}\n\n{_table(head, body)}"))
@@ -309,5 +238,6 @@ def sections(rows: list[dict[str, Any]], out_dir: Path) -> list[tuple[str, str]]
         *_calibration(rows, out_dir),
         *_deference(rows, out_dir),
         *_scope(rows),
+        *hippo_specscore.sections(rows),
         *_robustness(rows),
     ]

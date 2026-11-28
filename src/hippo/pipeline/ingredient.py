@@ -14,14 +14,13 @@ from pathlib import Path
 from typing import Any
 
 from hippo.config import ExperimentConfig
-from hippo.extract.judge import BudgetExceeded
 from hippo.ingredients.ablate import AblatedSpec, GateResult, ablate_format
 from hippo.ingredients.composed import render_composed
 from hippo.ingredients.design import make_design
 from hippo.ingredients.estimate import estimate_ablate_usd, estimate_tag_usd
 from hippo.ingredients.tagger import JUDGE_PROMPT_HASH, tag_spec
 from hippo.ingredients.taxonomy import DEFAULT_TAXONOMY, Taxonomy, load_taxonomy
-from hippo.llm.base import Usage, is_free
+from hippo.llm.base import BudgetExceeded, Usage, is_free
 from hippo.pipeline.context import RunContext
 from hippo.pipeline.jobs import Produced, Spec, pmap, produce
 from hippo.pipeline.ledger import CapReached, Metered
@@ -29,7 +28,6 @@ from hippo.pipeline.specs import withheld_facts
 from hippo.render.stats import spec_stats
 from hippo.store import digest, hash_text
 from hippo.tasks import Task
-from hippo.verify import BudgetExceeded as GateBudgetExceeded
 from hippo.verify import build_feedback, judge_spec
 from hippo.verify.judge import JUDGE_PROMPT_HASH as GATE_PROMPT_HASH
 from hippo.verify.stage import judging_worst_case_usd
@@ -62,6 +60,14 @@ def _tags_key(ctx: RunContext, text: str) -> str:
     )
 
 
+def tagging_worst_case_usd(cfg: ExperimentConfig, text: str) -> float:
+    """The most tagging one spec can cost: nothing off the ingredient track or without a
+    judge, where the rules decide alone."""
+    if cfg.track != INGREDIENT or cfg.judge is None:
+        return 0.0
+    return estimate_tag_usd(cfg.judge, taxonomy(cfg), len(text) // 4)
+
+
 def tags(ctx: RunContext, task: Task, text: str) -> dict[str, float]:
     """One spec's ingredient tags (id -> token share), from the store when it has them.
 
@@ -76,7 +82,7 @@ def tags(ctx: RunContext, task: Task, text: str) -> dict[str, float]:
             if judge is None:
                 result = tag_spec(text, tax)
             else:
-                worst = estimate_tag_usd(judge, tax, len(text) // 4)
+                worst = tagging_worst_case_usd(cfg, text)
                 with ctx.ledger.hold(worst, spent_on="tagging", task=task.id) as held:
                     meter = Metered(ctx.client(judge.provider))
                     try:
@@ -172,7 +178,7 @@ def _ablate(ctx: RunContext, task: Task, parent_format: str, parent: Spec) -> li
     with ctx.ledger.hold(worst, spent_on="ablate", task=task.id, format=parent_format) as held:
         try:
             return run(held.budget_usd)
-        except (BudgetExceeded, GateBudgetExceeded) as e:
+        except BudgetExceeded as e:
             raise CapReached(str(e)) from e
         finally:
             # Rewrites and gate calls made before a failure were paid for all the same.

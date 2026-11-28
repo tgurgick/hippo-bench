@@ -13,17 +13,13 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, StrictBool
 
-from hippo.llm.base import LLMClient, Usage
+from hippo.llm.base import BudgetExceeded, LLMClient, Usage
 from hippo.store import hash_text
 from hippo.tasks import Fact, Goal
 
 IMPLIED_PROMPT = (Path(__file__).parent / "judge_implied.md").read_text().strip()
 INTERFACE_PROMPT = (Path(__file__).parent / "judge_interface.md").read_text().strip()
 PROMPTS_HASH = hash_text(IMPLIED_PROMPT + INTERFACE_PROMPT)
-
-
-class BudgetExceeded(RuntimeError):
-    pass
 
 
 class ImpliedReply(BaseModel):

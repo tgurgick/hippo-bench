@@ -14,7 +14,7 @@ from typing import Any
 from hippo.config import ExperimentConfig, ModelRef
 from hippo.degrade.manifest import Manifest
 from hippo.degrade.scenario import Scenario
-from hippo.extract.judge import BudgetExceeded
+from hippo.llm.base import BudgetExceeded
 from hippo.pipeline.context import RunContext
 from hippo.pipeline.ingredient import tagged_stats
 from hippo.pipeline.jobs import Spec, pmap, produce

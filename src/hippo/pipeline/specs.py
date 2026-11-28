@@ -12,14 +12,13 @@ from pathlib import Path
 from typing import Any
 
 from hippo.config import ExperimentConfig
-from hippo.llm.base import Usage
+from hippo.llm.base import BudgetExceeded, Usage
 from hippo.pipeline.context import RunContext
 from hippo.pipeline.ledger import CapReached
 from hippo.render.plugin import FormatPlugin, load_format
 from hippo.render.stage import STAGE, render_to_store, render_worst_case_usd, spec_key
 from hippo.store import Store
 from hippo.tasks import Fact, Task
-from hippo.verify.judge import BudgetExceeded
 from hippo.verify.stage import render_verified_to_store, verified_spec_key, verify_worst_case_usd
 
 

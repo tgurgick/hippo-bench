@@ -103,7 +103,10 @@ class AuthorityDose(_Strict):
 
 
 class Composed(_Strict):
-    design: Literal["fractional_factorial"] = "fractional_factorial"
+    """The composed design asked for. ``check_config`` holds it against the design the
+    pipeline builds (``ingredients.design``) and refuses a value that one does not have."""
+
+    design: str = "fractional_factorial"
     resolution: int = 4
 
 
@@ -160,9 +163,9 @@ class ExperimentConfig(_Strict):
     # HiPPO condition (SPEC §3.9).
     conditions: list[Condition] = ["clean"]
     levels: list[Level] = ["L0", "L1", "L2", "L3"]
-    scenarios_dir: str = "scenarios"
     stressors: list[StressorSpec] = []
     authority_dose: AuthorityDose | None = None
+    # The model that degrades a task into scenarios: `hippo scenario -c <this file>`.
     degrader: ModelRef | None = None
     writers: list[ModelRef] = []
     include_no_spec_baseline: bool = True

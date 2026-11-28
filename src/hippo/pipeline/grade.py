@@ -18,7 +18,7 @@ from typing import Any
 from hippo.changes.apply import grading_hash
 from hippo.changes.grade import grade_change_request
 from hippo.changes.phase import CR_DIR
-from hippo.extract.judge import BudgetExceeded
+from hippo.config import ModelRef
 from hippo.grade import drift, rubric
 from hippo.grade.churn import compute_churn
 from hippo.grade.drift import judge_worst_case_usd
@@ -26,6 +26,7 @@ from hippo.grade.grader import fact_scores, grade_workspace
 from hippo.grade.hygiene import check_hygiene
 from hippo.grade.schema import GradeRow
 from hippo.grade.trajectory import grade_trajectory
+from hippo.llm.base import BudgetExceeded
 from hippo.pipeline.build import BuildSetup
 from hippo.pipeline.context import RunContext
 from hippo.pipeline.ledger import CapReached
@@ -113,10 +114,11 @@ def _test_results(
     return own, everything
 
 
-def _judged(ctx: RunContext, task: Task, workspace: Path) -> tuple[Any, Any]:
-    """Rubric and drift rows. The judge is called only with ``rubric`` on; without it
-    the rubric is ``None`` and drift comes from the ``--help`` rule alone."""
-    judge = ctx.cfg.judge if ctx.cfg.rubric else None
+def _judged(
+    ctx: RunContext, task: Task, workspace: Path, judge: ModelRef | None
+) -> tuple[Any, Any]:
+    """Rubric and drift rows. Without a judge the rubric is ``None`` and drift comes
+    from the ``--help`` rule alone. Judge calls are held against the experiment's cap."""
     if judge is None:
         with ctx.sandbox() as sandbox:
             drift_row, _ = drift.detect_drift(task, workspace, sandbox)
@@ -144,6 +146,55 @@ def _judged(ctx: RunContext, task: Task, workspace: Path) -> tuple[Any, Any]:
     return rubric_row, drift_row
 
 
+def cr_start_turn(run_dir: Path) -> int | None:
+    """The turn a stored run's change-request phase began at; ``None`` without one."""
+    if not (run_dir / CR_DIR).is_dir():
+        return None
+    return int(json.loads((run_dir / CR_DIR / "usage.json").read_text())["start_turn"])
+
+
+def depth_measures(
+    ctx: RunContext,
+    task: Task,
+    run_dir: Path,
+    *,
+    max_turns: int,
+    cr_start: int | None,
+    judge: ModelRef | None,
+    trajectory: bool,
+) -> dict[str, Any]:
+    """Hygiene, rubric, drift, trajectory and churn for one stored run (SPEC §3.7).
+
+    The one sequence behind a run's grade and ``hippo grade``. ``max_turns`` is the
+    build's own resolved turn budget (it scales the trajectory's area), and ``cr_start``
+    the turn its change request began: the build's trajectory and churn stop there.
+    Each step that runs built code gets a fresh sandbox. Raises ``CapReached`` when the
+    experiment's cap cannot cover the judge calls.
+    """
+    workspace = run_dir / "workspace"
+    with ctx.sandbox() as sandbox:
+        hygiene_row = check_hygiene(task, workspace, sandbox)
+    rubric_row, drift_row = _judged(ctx, task, workspace, judge)
+    trajectory_row = None
+    if trajectory:
+        trajectory_row = grade_trajectory(
+            task,
+            run_dir,
+            ctx.sandbox_factory,
+            ctx.store,
+            max_turns=max_turns,
+            env={"sandbox": ctx.cfg.sandbox, "image": ctx.cfg.image},
+            through_turn=cr_start,
+        )
+    return {
+        "rubric": rubric_row,
+        "hygiene": hygiene_row,
+        "drift": drift_row,
+        "trajectory": trajectory_row,
+        "churn": compute_churn(run_dir, through_turn=cr_start),
+    }
+
+
 def _grade(
     ctx: RunContext,
     setup: BuildSetup,
@@ -165,27 +216,21 @@ def _grade(
     # trajectory and churn stop where the request began.
     cr = setup.change_request if (run_dir / CR_DIR).is_dir() else None
     cr_row = None
-    cr_start: int | None = None
+    cr_start = cr_start_turn(run_dir) if cr is not None else None
     if cr is not None:
         with ctx.sandbox() as sandbox:
             cr_row = grade_change_request(task, cr, run_dir, own, sandbox)
-        cr_start = int(json.loads((run_dir / CR_DIR / "usage.json").read_text())["start_turn"])
         cr_row.churn = compute_churn(run_dir, after_turn=cr_start).ratio
 
-    with ctx.sandbox() as sandbox:
-        hygiene_row = check_hygiene(task, workspace, sandbox)
-    rubric_row, drift_row = _judged(ctx, task, workspace)
-    trajectory_row = None
-    if cfg.trajectory:
-        trajectory_row = grade_trajectory(
-            task,
-            run_dir,
-            ctx.sandbox_factory,
-            ctx.store,
-            max_turns=setup.budget.max_turns,
-            env={"sandbox": cfg.sandbox, "image": cfg.image},
-            through_turn=cr_start,
-        )
+    depth = depth_measures(
+        ctx,
+        task,
+        run_dir,
+        max_turns=setup.budget.max_turns,
+        cr_start=cr_start,
+        judge=cfg.judge if cfg.rubric else None,  # the judge is called only with rubric on
+        trajectory=cfg.trajectory,
+    )
 
     row: dict[str, Any] = {
         **fields,
@@ -201,11 +246,7 @@ def _grade(
         "usage": {k: usage[k] for k in USAGE_KEYS},
         "spec": spec_stats,
         "exit_reason": usage["exit_reason"],
-        "rubric": rubric_row,
-        "hygiene": hygiene_row,
-        "drift": drift_row,
-        "trajectory": trajectory_row,
-        "churn": compute_churn(run_dir, through_turn=cr_start),
+        **depth,
         "clarify": clarify_row(run_dir),
         "change_request": cr_row,
     }

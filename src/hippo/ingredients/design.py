@@ -14,6 +14,8 @@ from itertools import combinations, product
 
 from hippo.ingredients.taxonomy import INGREDIENT_IDS
 
+DESIGN = "fractional_factorial"
+RESOLUTION = 4  # check_design proves it on the design matrix
 BASE = "ABCDE"
 # Six generators for the columns F..L (I is skipped, as is usual). Every word of the
 # defining relation they produce has four or more letters, which check_design proves
@@ -133,6 +135,16 @@ def check_design(
                 f"interactions of interest {p[0]} x {p[1]} and {q[0]} x {q[1]} are aliased"
             )
     return problems
+
+
+def check_supported(design: str, resolution: int) -> None:
+    """Raise ``ValueError`` unless ``make_design`` produces the design a config asks for."""
+    if (design, resolution) != (DESIGN, RESOLUTION):
+        raise ValueError(
+            f"composed: {{design: {design}, resolution: {resolution}}} is not supported; the "
+            f"composed runs are a {DESIGN} design of resolution {RESOLUTION} (32 runs). "
+            f"Set composed to {{design: {DESIGN}, resolution: {RESOLUTION}}}"
+        )
 
 
 def aliases_of(design: Design, pair: Pair) -> list[Pair]:

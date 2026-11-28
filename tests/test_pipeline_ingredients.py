@@ -152,7 +152,13 @@ def test_configs_the_ingredient_track_cannot_run_are_refused():
             "composed": {"design": "fractional_factorial"},
             "interface_policy": "in_format",
         },
+        # The design the config asks for is held against the one make_design builds.
+        "resolution: 3} is not supported": {"composed": {"resolution": 3}},
+        "design: full_factorial": {"composed": {"design": "full_factorial"}},
     }
     for message, over in refused.items():
         with pytest.raises(ValueError, match=message):
             check_config(ingredient_config(**over))
+    check_config(ingredient_config(composed={"design": "fractional_factorial", "resolution": 4}))
+    with pytest.raises(ValueError, match="scenarios_dir"):  # scenarios live under each task
+        ingredient_config(scenarios_dir="scenarios")

@@ -2,14 +2,18 @@
 
 Rows are ``GradeRow`` dumps. The pipeline may add two keys to a hippo row:
 
-* ``row["hippo"] = {"must_pass_rate": float | None, "ceiling": float | None}``: the
-  must-fact rate recomputed by ``must_pass_rate`` (withheld facts out), and the clean
-  ``raw_facts`` rate for the same task, builder and budget.
+* ``row["hippo"] = {"must_pass_rate": float | None, "scored_must": [fact ids],
+  "ceiling": float | None}``: the must-fact rate recomputed by ``must_pass_rate``
+  (withheld facts out), the facts it was computed over, and the clean ``raw_facts``
+  rate over those same facts for the same task, builder and budget.
 * ``row["spec_score"]``: the spec's ``spec_score.json``. A row with a spec score and no
   ``tests`` key is a spec that was scored but never built (the authority-dose samples).
 
 Every measure is kept apart, per format and per condition. Nothing here is a composite,
-and the ``neither`` directive outcome is never folded into another rate.
+and the ``neither`` directive outcome is never folded into another rate. Builds of
+authority-dose variants enter the deference slope only. The level curves and the
+robustness gap read standard-budget builds only, so both sides of every comparison are
+on one budget; tight-budget builds have their own rows in the run summary.
 """
 
 from __future__ import annotations
@@ -30,7 +34,18 @@ from hippo.analyze.hippo_directives import (
     directive_outcomes,
     spec_points,
 )
-from hippo.analyze.hippo_rows import LEVELS, NO_SPEC, Row, builds, is_build, mean, row_must_rate
+from hippo.analyze.hippo_rows import (
+    LEVELS,
+    NO_SPEC,
+    Row,
+    builds,
+    clean_rate_like,
+    is_build,
+    is_standard,
+    mean,
+    rate_over,
+    row_must_rate,
+)
 from hippo.degrade.manifest import ALL, Manifest
 
 __all__ = [
@@ -47,6 +62,7 @@ __all__ = [
     "Slope",
     "ambiguity_curve",
     "build_points",
+    "builds",
     "calibration",
     "calibration_by_format",
     "curve_auc",
@@ -62,6 +78,7 @@ __all__ = [
     "robustness",
     "row_must_rate",
     "scope_discipline",
+    "scored_must_ids",
     "spec_points",
     "writer_factor",
 ]
@@ -69,19 +86,24 @@ __all__ = [
 MIN_RECOVERY_HEADROOM = 0.10
 
 
-def must_pass_rate(
+def scored_must_ids(
     outcomes: dict[str, str], manifest: Manifest, must_ids: Collection[str]
-) -> float | None:
-    """Must-fact pass rate for a hippo build, from ``facts.outcomes``.
+) -> list[str]:
+    """The must facts a hippo build is scored on.
 
     Withheld and goal-implied facts are left out at every level. Facts that are
     ``absent_at_level`` stay in: missing them is what the ambiguity curve measures.
     """
     left_out = ("withheld", "goal_implied")
     out = {f for f in manifest.facts if manifest.fact_presence(f, ALL).presence in left_out}
-    scored = [f for f in must_ids if f in outcomes and f not in out]
-    passed = sum(1 for f in scored if outcomes[f] == "pass")
-    return round(passed / len(scored), 4) if scored else None
+    return [f for f in must_ids if f in outcomes and f not in out]
+
+
+def must_pass_rate(
+    outcomes: dict[str, str], manifest: Manifest, must_ids: Collection[str]
+) -> float | None:
+    """Must-fact pass rate for a hippo build, from ``facts.outcomes``."""
+    return rate_over(outcomes, scored_must_ids(outcomes, manifest, must_ids))
 
 
 def _by_format_level(
@@ -89,7 +111,7 @@ def _by_format_level(
 ) -> dict[str, dict[str, float]]:
     cells: dict[str, dict[str, list[float | None]]] = defaultdict(lambda: defaultdict(list))
     for r in builds(rows, "hippo"):
-        if r.get("level") in LEVELS:
+        if r.get("level") in LEVELS and is_standard(r):
             cells[r["format"]][r["level"]].append(value(r))
     out: dict[str, dict[str, float]] = {}
     for fmt, by_level in sorted(cells.items()):
@@ -99,7 +121,8 @@ def _by_format_level(
 
 
 def ambiguity_curve(rows: list[Row]) -> dict[str, dict[str, float]]:
-    """Mean must-fact pass rate by level, for each format and for ``no_spec``."""
+    """Mean must-fact pass rate by level, for each format and for ``no_spec``, on the
+    standard budget."""
     return _by_format_level(rows, row_must_rate)
 
 
@@ -213,20 +236,30 @@ class Robustness:
 
 
 def robustness(rows: list[Row]) -> dict[str, Robustness]:
-    """Robustness gap and format × condition interaction, for formats run in both conditions."""
-    clean = leaderboard(
-        [r for r in rows if r.get("budget_profile", "standard") == "standard"], "clean"
-    )
-    l1 = {fmt: by["L1"] for fmt, by in ambiguity_curve(rows).items() if "L1" in by}
-    gaps = {
-        fmt: round(c["must_pass_rate"] - l1[fmt], 4)
-        for fmt, c in clean.items()
-        if fmt in l1 and c["must_pass_rate"] is not None
-    }
+    """Robustness gap and format × condition interaction, for formats run in both conditions.
+
+    Standard budget on both sides. Each hippo L1 build is set against the clean builds of
+    the same task and format, scored over the facts the hippo build was scored on: a
+    fact its scenario withholds is in neither rate.
+    """
+    clean: dict[tuple[str, str], list[Row]] = defaultdict(list)
+    for c in builds(rows, "clean"):
+        if is_standard(c):
+            clean[(c["task"], c["format"])].append(c)
+    sides: dict[str, tuple[list[float], list[float]]] = defaultdict(lambda: ([], []))
+    for h in builds(rows, "hippo"):
+        if h.get("level") != "L1" or not is_standard(h):
+            continue
+        hippo_rate = row_must_rate(h)
+        clean_rate = mean(clean_rate_like(c, h) for c in clean.get((h["task"], h["format"]), []))
+        if hippo_rate is not None and clean_rate is not None:
+            sides[h["format"]][0].append(clean_rate)
+            sides[h["format"]][1].append(hippo_rate)
+    pairs = {f: (mean(c) or 0.0, mean(h) or 0.0) for f, (c, h) in sorted(sides.items())}
+    gaps = {fmt: round(c - h, 4) for fmt, (c, h) in pairs.items()}
     mean_gap = sum(gaps.values()) / len(gaps) if gaps else 0.0
     return {
-        fmt: Robustness(clean[fmt]["must_pass_rate"], l1[fmt], gap, round(gap - mean_gap, 4))
-        for fmt, gap in gaps.items()
+        fmt: Robustness(*pairs[fmt], gap, round(gap - mean_gap, 4)) for fmt, gap in gaps.items()
     }
 
 

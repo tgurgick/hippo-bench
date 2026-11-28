@@ -506,3 +506,75 @@ def test_grade_command_regrades_a_stored_run(rising_run, tmp_path):
     created = json.loads((path.parent / "_meta.json").read_text())["created"]
     assert runner.invoke(app, args).exit_code == 0
     assert json.loads((path.parent / "_meta.json").read_text())["created"] == created
+
+
+def test_grade_command_uses_the_runs_budget_cr_window_ledger_and_lock(toy, rising_run, tmp_path):
+    from hippo.cli import app
+    from hippo.pipeline.ledger import run_lock
+
+    store = Store(tmp_path / "store")
+    mock_built = {"builder": {"name": "bare", "provider": "mock", "model": "script:x"}}
+
+    def stored(label: str, **meta) -> tuple[str, Path]:
+        key = store.key("runs", {"spec": label}, {})
+        with store.writer("runs", key, meta={**mock_built, **meta}) as run_dir:
+            shutil.copytree(rising_run / "snapshots", run_dir / "snapshots")
+            shutil.copytree(REFERENCE, run_dir / "workspace")
+            if label == "tight":  # its change request began at turn 4
+                (run_dir / "change_request").mkdir()
+                (run_dir / "change_request" / "usage.json").write_text('{"start_turn": 4}')
+        return key[:16], store.get("runs", key)
+
+    tight, tight_dir = stored("tight", profile="tight")
+    standard, _ = stored("standard", profile="standard")
+    config = tmp_path / "exp.yaml"
+    config.write_text(
+        yaml.safe_dump(
+            {
+                "name": "regrade",
+                "tasks": [f"path:{TOY}"],
+                "formats": ["raw_facts"],
+                "renderer": {"provider": "mock", "model": "mock-echo"},
+                "judge": {"provider": "mock", "model": "rubric:met"},
+                "builders": [{"name": "bare", "provider": "mock", "model": "script:x"}],
+                "budget": {"max_turns": 10},
+                "profiles": ["standard", "tight"],
+                "tight": {"max_turns": 5},
+                "max_cost_usd": 1,
+                "sandbox": "local",
+            }
+        )
+    )
+    runner = CliRunner()
+
+    def grade(run: str, *extra: str):
+        args = ["grade", run, "--task", f"path:{TOY}", "-c", str(config)]
+        return runner.invoke(app, [*args, "--store", str(store.root), *extra])
+
+    with run_lock(store, "regrade", "main"):  # a run of this pass is under way
+        busy = grade(tight)
+    assert busy.exit_code == 1 and "another run" in busy.output
+    assert not (store.root / "grade_extras").exists()
+
+    result = grade(tight)
+    assert result.exit_code == 0, result.output
+    [path] = (store.root / "grade_extras").glob("*/extras.json")
+    extras = json.loads(path.read_text())
+    # The tight run had 5 turns, and its own build ended where the change request began.
+    env = {"sandbox": "local", "image": "hippo-bench/python:3.12-v1"}
+    want = grade_trajectory(
+        toy, tight_dir, LocalSandbox, Store(tmp_path / "s2"), max_turns=5, env=env, through_turn=4
+    )
+    assert [p["turn"] for p in extras["trajectory"]["points"]] == [2, 4]
+    assert extras["trajectory"]["auc"] == want.auc
+    assert want.auc == pytest.approx(want.points[1].must_pass_rate / 5, abs=1e-4)
+    assert extras["churn"] == compute_churn(tight_dir, through_turn=4).model_dump()
+    assert extras["churn"] != compute_churn(tight_dir).model_dump()
+
+    # The judge's calls count against what the pass has left, not against a fresh cap.
+    store.log("spend", experiment="regrade", pass_label="main", cost_usd=1.0)
+    spent = grade(standard)
+    assert spent.exit_code == 1 and "spend cap" in spent.output
+    assert len(list((store.root / "grade_extras").glob("*/extras.json"))) == 1
+    other_pass = grade(standard, "--pass-label", "second")
+    assert other_pass.exit_code == 0, other_pass.output

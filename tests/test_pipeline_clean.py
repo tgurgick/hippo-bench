@@ -25,6 +25,7 @@ from hippo.obfuscate.stage import obfuscate_task
 from hippo.pipeline import (
     CapReached,
     Ledger,
+    PassBusy,
     build_and_grade,
     check_config,
     estimate,
@@ -35,7 +36,7 @@ from hippo.pipeline import (
     status,
 )
 from hippo.pipeline.cells import resolve_tasks
-from hippo.pipeline.ledger import logged_spend
+from hippo.pipeline.ledger import logged_spend, run_lock
 from hippo.render.renderer import load_format, render_spec
 from hippo.sandbox.local import LocalSandbox
 from hippo.store import Store
@@ -287,24 +288,74 @@ def test_ledger_holds_the_worst_case_and_refuses_what_does_not_fit(tmp_path):
     store = Store(tmp_path)
     ledger = Ledger.open(store, "exp", "main", 10.0)
     with ledger.hold(8.0, spent_on="build") as held:
-        assert held.budget_usd == 8.0 and ledger.remaining_usd == 2.0
+        assert held.budget_usd == 8.0
+        with ledger.hold(2.0):  # what is left beside the held build can still be held
+            pass
         with pytest.raises(CapReached):  # a second full build does not fit beside the first
             with ledger.hold(8.0):
                 pass
         held.charge(3.0)
-    assert (ledger.spent_usd, ledger.remaining_usd) == (3.0, 7.0)
+    assert ledger.spent_usd == 3.0
+    with ledger.hold(7.0):  # the unspent part of the hold came back
+        pass
     with ledger.hold(0.0) as free:  # a free model holds nothing and is not clipped
         assert free.budget_usd == float("inf")
         free.charge(7.5)
-    assert ledger.exhausted
+    assert ledger.spent_usd >= ledger.cap_usd
     with pytest.raises(CapReached):  # once the cap is spent, not even free work starts
         with ledger.hold(0.0):
             pass
     # The log carries the spend to the next ledger of the same experiment and pass only.
     assert logged_spend(store, "exp", "main") == 10.5
-    assert Ledger.open(store, "exp", "main", 10.0).exhausted
+    assert Ledger.open(store, "exp", "main", 10.0).spent_usd == 10.5
     assert Ledger.open(store, "exp", "second", 10.0).spent_usd == 0.0
     assert Ledger.open(store, "other", "main", 10.0).spent_usd == 0.0
+
+
+def test_a_ledger_opened_before_the_pass_lock_catches_up_inside_it(tmp_path):
+    """A run that starts as another finishes: the other's last charges land between this
+    run opening its ledger and taking the lock. Inside the lock they must be counted."""
+    store = Store(tmp_path)
+    early = Ledger.open(store, "exp", "main", 10.0)  # opened before the lock
+    with Ledger.open(store, "exp", "main", 10.0).hold(9.0, spent_on="build") as held:
+        held.charge(9.0)  # the run that holds the lock finishes its last build
+    assert early.spent_usd == 0.0
+    with run_lock(store, "exp", "main"):
+        early.reseed()
+    assert (early.spent_usd, early.carried_usd) == (9.0, 9.0)
+    with pytest.raises(CapReached):
+        with early.hold(2.0):
+            pass
+    with early.hold(1.0) as own:
+        own.charge(0.5)
+    early.reseed()  # its own charges are in the log too, and are not counted twice
+    assert (early.spent_usd, early.carried_usd) == (9.5, 9.0)
+
+
+def test_a_run_makes_its_context_and_reads_the_ledger_under_the_pass_lock(tmp_path, monkeypatch):
+    from hippo.pipeline import run as run_module
+
+    store = Store(tmp_path)
+    cfg = base_config(TOY)
+    seen: list[str] = []
+    real = run_module.make_context
+
+    def checked(*args, **kwargs):
+        with pytest.raises(PassBusy):  # the run already holds the lock
+            with run_lock(store, cfg.name, "main"):
+                pass
+        seen.append("context made under the lock")
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(run_module, "make_context", checked)
+    assert run_experiment(cfg, store, echo=quiet)
+    assert seen == ["context made under the lock"]
+
+    # A context made by the caller is brought up to date once the lock is held.
+    ctx = make_context(cfg, store, sandbox_factory=LocalSandbox, echo=quiet)
+    store.log("spend", experiment=cfg.name, pass_label="main", cost_usd=0.25)
+    run_context(ctx)
+    assert ctx.ledger.carried_usd == 0.25
 
 
 def test_ledger_is_safe_under_threads():

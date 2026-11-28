@@ -1,28 +1,28 @@
 """``hippo grade``: re-grade one stored run with the depth measures (SPEC §3.7 items
 3, 4, 5, 7 and 8): rubric, hygiene, spec drift, trajectory and churn.
 
-Each measure keeps its own block in ``extras.json``; nothing is combined.
+The measures come from the pipeline's own grading sequence (``depth_measures``), read
+with the run's own budget profile and change-request start turn, so a re-grade says
+what the run's grade row says. Judge calls are charged to the experiment's ledger under
+the pass lock. Each measure keeps its own block in ``extras.json``; nothing is combined.
 """
 
 from __future__ import annotations
 
 import json
-from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 import typer
 
+from hippo.budgets import resolve_budget
 from hippo.config import load_config
 from hippo.grade import drift, rubric
-from hippo.grade.churn import compute_churn
 from hippo.grade.drift import judge_bound_usd, judge_worst_case_usd
-from hippo.grade.hygiene import check_hygiene
-from hippo.grade.trajectory import grade_trajectory
-from hippo.llm.base import LLMClient, get_client
-from hippo.sandbox.base import Sandbox
-from hippo.sandbox.factory import default_sandbox_factory
-from hippo.store import META, Store, hash_dir, hash_text
+from hippo.pipeline.context import RunContext, make_context
+from hippo.pipeline.grade import cr_start_turn, depth_measures
+from hippo.pipeline.ledger import CapReached, PassBusy, run_lock
+from hippo.store import META, Store, check_name, hash_dir, hash_text
 from hippo.tasks import Task, resolve_task
 
 STAGE = "grade_extras"
@@ -30,65 +30,36 @@ EXTRAS = "extras.json"
 __all__ = ["command", "judge_bound_usd", "judge_worst_case_usd"]
 
 
-def grade_extras(
-    task: Task,
-    run_dir: Path,
-    store: Store,
-    sandbox_factory: Callable[[], Sandbox],
-    *,
-    max_turns: int,
-    env: dict[str, Any],
-    llm: LLMClient | None,
-    judge_model: str | None,
-    budget_usd: float,
-) -> tuple[dict[str, Any], float]:
-    """Every depth measure for one run, and what the judge calls cost.
-
-    Without a judge the rubric is ``None`` and drift comes from the rule alone.
-    """
-    workspace = run_dir / "workspace"
-    spent = 0.0
-    rubric_row = None
-    if llm is not None and judge_model is not None:
-        rubric_row, usage = rubric.judge_rubric(
-            task, workspace, llm, judge_model, budget_usd=budget_usd
-        )
-        spent += usage.cost_usd
-    # Hygiene and drift both run built code, so each gets its own throwaway sandbox.
-    sandbox = sandbox_factory()
-    try:
-        hygiene_row = check_hygiene(task, workspace, sandbox)
-    finally:
-        sandbox.close()
-    sandbox = sandbox_factory()
-    try:
-        drift_row, usage = drift.detect_drift(
-            task, workspace, sandbox, llm=llm, model=judge_model, budget_usd=budget_usd - spent
-        )
-    finally:
-        sandbox.close()
-    spent += usage.cost_usd
-    trajectory_row = grade_trajectory(
-        task, run_dir, sandbox_factory, store, max_turns=max_turns, env=env
-    )
-    extras = {
-        "rubric": rubric_row.model_dump() if rubric_row else None,
-        "hygiene": hygiene_row.model_dump(),
-        "drift": drift_row.model_dump(),
-        "trajectory": trajectory_row.model_dump(),
-        "churn": compute_churn(run_dir).model_dump(),
-    }
-    return extras, spent
+def run_meta(run_dir: Path) -> dict[str, Any]:
+    """The run's own stored metadata; empty for a bare directory."""
+    path = run_dir / META
+    return json.loads(path.read_text()) if path.is_file() else {}
 
 
 def built_by_mock(run_dir: Path) -> bool:
     """Whether the run's own stored metadata says a mock builder made it. A run that
     does not say (a bare directory, an older run) counts as built by a real model."""
-    meta_path = run_dir / META
-    if not meta_path.is_file():
-        return False
-    builder = json.loads(meta_path.read_text()).get("builder")
+    builder = run_meta(run_dir).get("builder")
     return isinstance(builder, dict) and builder.get("provider") == "mock"
+
+
+def grade_extras(
+    ctx: RunContext, task: Task, run_dir: Path, *, max_turns: int, cr_start: int | None
+) -> dict[str, Any]:
+    """Every depth measure for one run, as ``extras.json`` holds them.
+
+    Without a judge the rubric is ``None`` and drift comes from the rule alone.
+    """
+    rows = depth_measures(
+        ctx,
+        task,
+        run_dir,
+        max_turns=max_turns,
+        cr_start=cr_start,
+        judge=ctx.cfg.judge,
+        trajectory=True,
+    )
+    return {name: row.model_dump() if row else None for name, row in rows.items()}
 
 
 def _resolve_run(run: str, store: Store) -> Path:
@@ -106,6 +77,7 @@ def command(
     config: Path = typer.Option(
         ..., "--config", "-c", help="Experiment YAML: judge, budget, sandbox and image."
     ),
+    pass_label: str = typer.Option("main", "--pass-label", help="The pass whose cap is charged."),
     estimate_only: bool = typer.Option(False, "--estimate", help="Print the cost cap and stop."),
     yes: bool = typer.Option(False, "--yes", help="Skip the confirmation for paid runs."),
     store: Path = typer.Option(Path("artifacts"), "--store", help="Artifact store root."),
@@ -117,6 +89,15 @@ def command(
     if not (run_dir / "workspace").is_dir():
         raise typer.BadParameter(f"{run_dir} holds no workspace/; it is not a finished run")
     t = resolve_task(task, Path(cfg.tasks_dir))
+    try:
+        check_name(pass_label)
+        # The run's own budget, not the config's standard one: a tight run's trajectory
+        # area is over the turns that run was given.
+        profile = run_meta(run_dir).get("profile") or "standard"
+        max_turns = resolve_budget(cfg, profile, t.id, s).max_turns
+    except (ValueError, LookupError) as e:
+        raise typer.BadParameter(str(e)) from e
+    cr_start = cr_start_turn(run_dir)
     worst = judge_worst_case_usd(t, run_dir / "workspace", cfg.judge)
     typer.echo(
         f"grade {run_dir.name}: judge calls worst case ${worst:,.2f}   "
@@ -126,10 +107,6 @@ def command(
         typer.echo("no judge in the config: rubric skipped, drift from the --help rule only")
     if estimate_only:
         raise typer.Exit()
-    if worst > cfg.max_cost_usd:
-        typer.echo("worst case is above the experiment's max_cost_usd; not started")
-        raise typer.Exit(code=1)
-    env = {"sandbox": cfg.sandbox, "image": cfg.image}
     key = s.key(
         STAGE,
         {
@@ -142,8 +119,10 @@ def command(
         },
         {
             "judge": cfg.judge.model_dump() if cfg.judge else None,
-            "max_turns": cfg.budget.max_turns,
-            **env,
+            "max_turns": max_turns,
+            "through_turn": cr_start,
+            "sandbox": cfg.sandbox,
+            "image": cfg.image,
         },
     )
     if not s.exists(STAGE, key):
@@ -157,20 +136,18 @@ def command(
                 "grade it with sandbox 'docker', not 'local'"
             )
         try:
-            factory = default_sandbox_factory(cfg)
+            # The ledger is opened under the pass lock, so the judge calls count
+            # against what the pass has left, not against a fresh cap.
+            with run_lock(s, cfg.name, pass_label):
+                ctx = make_context(cfg, s, pass_label=pass_label, echo=typer.echo)
+                before = ctx.ledger.spent_usd
+                extras = grade_extras(ctx, t, run_dir, max_turns=max_turns, cr_start=cr_start)
+                spent = ctx.ledger.spent_usd - before
         except ValueError as e:
             raise typer.BadParameter(str(e)) from e
-        extras, spent = grade_extras(
-            t,
-            run_dir,
-            s,
-            factory,
-            max_turns=cfg.budget.max_turns,
-            env=env,
-            llm=get_client(cfg.judge.provider) if cfg.judge else None,
-            judge_model=cfg.judge.model if cfg.judge else None,
-            budget_usd=cfg.max_cost_usd,
-        )
+        except (CapReached, PassBusy) as e:
+            typer.echo(f"not graded: {e}")
+            raise typer.Exit(code=1) from e
         s.put(
             STAGE,
             key,

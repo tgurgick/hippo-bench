@@ -6,7 +6,7 @@ from pathlib import Path
 
 import typer
 
-from hippo.config import ModelRef
+from hippo.config import ModelRef, load_config
 from hippo.store import Store
 
 MODEL_HELP = "As provider:model, e.g. anthropic:claude-sonnet-5-5."
@@ -26,6 +26,9 @@ def command(
     review: str = typer.Option(None, "--review", help="Write review.md for a scenario id."),
     approve: str = typer.Option(None, "--approve", help="Approve a validated scenario id."),
     degrader: str = typer.Option(None, "--degrader", help=f"Degrader model. {MODEL_HELP}"),
+    config: Path = typer.Option(
+        None, "--config", "-c", help="Experiment YAML; its 'degrader' is the default degrader."
+    ),
     judge: str = typer.Option(None, "--judge", help=f"Judge model. {MODEL_HELP}"),
     max_cost_usd: float = typer.Option(5.0, "--max-cost-usd", help="Spend cap for this command."),
     max_reruns: int = typer.Option(2, "--max-reruns", help="Re-runs with feedback after a fail."),
@@ -42,7 +45,6 @@ def command(
 ) -> None:
     """Build a degraded input bundle and its manifest, then gate it on human review."""
     from hippo.degrade import gate
-    from hippo.degrade.ask import BudgetExceeded
     from hippo.degrade.manifest import load_manifest
     from hippo.degrade.recipes import load_library, load_recipe, scenario_id
     from hippo.degrade.stage import (
@@ -52,7 +54,7 @@ def command(
         run_degrade_stage,
     )
     from hippo.degrade.validate import find_pair, validate_scenario
-    from hippo.llm.base import Usage, get_client, is_free
+    from hippo.llm.base import BudgetExceeded, Usage, get_client, is_free
     from hippo.sandbox.base import Sandbox
     from hippo.tasks import load_task, resolve_task
 
@@ -73,10 +75,16 @@ def command(
         typer.echo(f"approved: {approve}")
         return
 
-    if judge is None or (recipe and degrader is None):
-        raise typer.BadParameter("--judge is required, and --degrader with --recipe")
+    configured = load_config(config).degrader if config else None
+    if judge is None or (recipe and degrader is None and configured is None):
+        raise typer.BadParameter(
+            "--judge is required, and with --recipe a degrader: --degrader, or --config "
+            "naming an experiment that sets 'degrader'"
+        )
     judge_ref = _model(judge, "--judge")
-    degrader_ref = _model(degrader, "--degrader") if recipe else None
+    degrader_ref = None
+    if recipe:
+        degrader_ref = _model(degrader, "--degrader") if degrader else configured
     paid = not all(is_free(r.provider) for r in (judge_ref, degrader_ref) if r)
     if sandbox not in ("docker", "local"):
         raise typer.BadParameter("--sandbox must be 'docker' or 'local'")
