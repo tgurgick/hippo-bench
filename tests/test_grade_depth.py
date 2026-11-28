@@ -430,7 +430,8 @@ def test_grade_command_regrades_a_stored_run(rising_run, tmp_path):
 
     store = Store(tmp_path / "store")
     key = store.key("runs", {"spec": "x"}, {})
-    with store.writer("runs", key) as run_dir:
+    mock_built = {"builder": {"name": "bare", "provider": "mock", "model": "script:x"}}
+    with store.writer("runs", key, meta=mock_built) as run_dir:
         shutil.copytree(rising_run / "snapshots", run_dir / "snapshots")
         shutil.copytree(REFERENCE, run_dir / "workspace")
     config = tmp_path / "exp.yaml"

@@ -1,0 +1,46 @@
+# PLAN M7, step 2: the clean pilot. 5 tasks x 7 formats x (5 standard seeds + 3 tight
+# seeds) = 280 builds, plus a change-request phase after each standard build.
+#
+# PAID: needs ANTHROPIC_API_KEY. Run the calibration pass first (calibration.yaml), then
+#   hippo calibrate experiments/pilot.yaml --from-experiment pilot-calibration
+#   hippo run experiments/pilot.yaml --estimate
+# and confirm the budget before running. The run refuses to start until every task has
+# a tight-budget calibration.
+#
+# With 5 tasks this estimates effect sizes; it makes no significance claims (SPEC §3.8).
+name: pilot-v1
+tasks:
+  - "path:pilot_tasks/ledgerly"
+  - "path:pilot_tasks/slotbook"
+  - "path:pilot_tasks/logsift"
+  - "path:pilot_tasks/stockroom"
+  - "path:pilot_tasks/pollbox"
+formats: [raw_facts, prfaq, classic_prd, shapeup_pitch, example_spec, eval_first, hybrid]
+interface_policy: verbatim_appendix
+obfuscate: false          # the pilot tasks are original, so there is nothing to recall (D-029)
+max_cost_usd: 1500        # experiment spend cap, a hard stop
+renderer: {provider: anthropic, model: claude-sonnet-5-5}
+# SPEC §3.5 wants the judge from a different model family than the renderer. Only
+# Anthropic models have prices on file (hippo.llm.base.PRICES), and a model without a
+# price cannot be called, so the judge is a different Anthropic model for now. Switch it
+# to another provider once that provider's prices are added.
+judge: {provider: anthropic, model: claude-opus-5-5}
+builders:
+  - {name: bare, provider: anthropic, model: claude-sonnet-5-5}
+  # Optional follow-up (PLAN M7): the claude_code builder. It gets no clarify mode and
+  # no change-request phase.
+  # - {name: claude_code, provider: anthropic, model: claude-sonnet-5-5}
+seeds: 3
+swirl_seeds: 5            # standard budget only; swirl needs 5 or more (SPEC §3.7)
+budget: {max_turns: 80, max_output_tokens: 200000, max_wall_clock_s: 2700, max_cost_usd: 8}
+concurrency: 6
+snapshot_every_turns: 5
+sandbox: docker
+
+profiles: [standard, tight]
+tight: {fraction_of_calibration_median: 0.4, seeds: 3}
+change_requests: {enabled: true, budget: {max_turns: 25, max_cost_usd: 3}}
+clarify: false
+fidelity: {enabled: true, max_rerenders: 3}
+trajectory: true
+rubric: true              # rubric for non-testable facts, and the drift judge

@@ -1,0 +1,32 @@
+# PLAN M7, step 1: the calibration pass. raw_facts x 5 tasks x 3 seeds under the standard
+# budget. Its turn counts set each task's tight budget for the pilot, and its must-fact
+# pass rates feed the headroom check (SPEC §3.6).
+#
+# PAID: needs ANTHROPIC_API_KEY. Print the estimate first:
+#   hippo run experiments/calibration.yaml --estimate
+# After it has run, set the pilot's tight budgets from it:
+#   hippo calibrate experiments/pilot.yaml --from-experiment pilot-calibration
+#
+# The budget must stay the same as in pilot.yaml: the tight budget is a share of the
+# turns used under exactly this one.
+name: pilot-calibration
+tasks:
+  - "path:pilot_tasks/ledgerly"
+  - "path:pilot_tasks/slotbook"
+  - "path:pilot_tasks/logsift"
+  - "path:pilot_tasks/stockroom"
+  - "path:pilot_tasks/pollbox"
+formats: [raw_facts]      # rendered from its template; no renderer call is made
+interface_policy: verbatim_appendix
+obfuscate: false          # the pilot tasks are original, so there is nothing to recall (D-029)
+renderer: {provider: anthropic, model: claude-sonnet-5-5}
+builders:
+  - {name: bare, provider: anthropic, model: claude-sonnet-5-5}
+seeds: 3
+budget: {max_turns: 80, max_output_tokens: 200000, max_wall_clock_s: 2700, max_cost_usd: 8}
+max_cost_usd: 130         # 15 builds at the $8 per-build cap, plus a margin
+concurrency: 5
+snapshot_every_turns: 5
+sandbox: docker
+profiles: [standard]
+trajectory: true

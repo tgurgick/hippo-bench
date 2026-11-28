@@ -12,6 +12,7 @@ import json
 import re
 import shutil
 import tempfile
+import threading
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -19,6 +20,8 @@ from pathlib import Path
 from typing import Any
 
 META = "_meta.json"
+# Publishing is check-then-rename; worker threads that finish the same key take turns.
+_PUBLISH = threading.Lock()
 
 
 def canonical(obj: Any) -> str:
@@ -89,9 +92,15 @@ class Store:
             yield tmp
             record = {"stage": stage, "key": key, "created": time.time(), **(meta or {})}
             (tmp / META).write_text(json.dumps(record, indent=2, default=str))
-            if final.exists():
-                shutil.rmtree(final)
-            tmp.rename(final)
+            with _PUBLISH:
+                if (final / META).exists():
+                    # Another writer published this key first. Same key, same content:
+                    # keep theirs, so a reader of it never sees the directory vanish.
+                    shutil.rmtree(tmp)
+                else:
+                    if final.exists():
+                        shutil.rmtree(final)
+                    tmp.rename(final)
         except BaseException:
             shutil.rmtree(tmp, ignore_errors=True)
             raise
