@@ -263,6 +263,15 @@ All entries below come from the pre-build design review on 2026-11-28. Entries m
 - **Issue:** workspaces come out of the container as tar archives written by untrusted code, and are unpacked with `tarfile`'s "data" filter. Python 3.12.0–3.12.10 have known bypasses of that filter.
 - **Decision:** `requires-python = ">=3.12.11"`. Unpacking also drops any member the filter rejects and removes links that resolve outside the workspace.
 
+## D-040 · 2026-11-28 · Pipeline: spend, keys and failure handling
+- **Spend ledger:** every paid call goes through one ledger, written to `logs/spend.jsonl` per experiment and pass, and a re-run starts from what that log says was spent. A build that could not finish under what is left of the cap is not started. The spend of a build that crashed part-way is not captured, so the ledger can undercount after a crash.
+- **Run keys include the experiment name**, so builds are never shared between experiments. They also cover the builder prompt and tools, the resolved budget, profile, seed, pass label, image, the clarify setup and the change request.
+- **Clarify and change requests apply to the `bare` builder only.** `claude_code` rows carry neither.
+- **A failed cell no longer aborts the run.** The report is written from what finished, then the run exits with an error naming the failed cells.
+- **The summary table splits rows by budget profile**, so standard and tight builds are never averaged together.
+- **Live judge:** `claude-opus-5-5`, the same provider as the renderer, because only Anthropic prices are on file. SPEC §3.5 asks for a different model family where possible; add another provider's prices to switch.
+- **Pilot budget (your call):** `experiments/pilot.yaml` keeps SPEC's $1,500 cap. Its worst case is about $3,009 and its expected cost about $1,204, so a run that goes badly stops at the cap part-way through the matrix. Raise the cap or cut seeds before running if you want the full matrix guaranteed.
+
 ---
 
 ## Open, not yet decided
