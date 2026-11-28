@@ -1,0 +1,1 @@
+This format makes no model call. `hippo.ingredients.composed.render_composed` assembles the spec from `template.md.j2` and the section templates in `sections/`, one per ingredient, according to a set of on/off toggles.

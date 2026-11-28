@@ -1,0 +1,203 @@
+# Ingredient taxonomy and tagging rules (SPEC §3.10).
+#
+# Every pattern is a Python regular expression, matched case-insensitively.
+#   section_headers  matched against the text of a markdown header; a match tags the
+#                    whole section, down to the next header of the same or a higher level.
+#   line_patterns    matched against single lines outside code fences (list items, table
+#                    rows); a match tags the line, or the whole table when the line is a
+#                    table row.
+#   phrase_patterns  matched inside prose; a match tags the sentence that holds it.
+#
+# judge_fallback: true means the rules can prove presence but not absence (the
+# ingredient can live in unmarked prose), so a spec with no rule match is passed to the
+# judge. With judge_fallback: false, no rule match means absent.
+version: 1
+ingredients:
+  - id: goal
+    name: Explicit goal or intent statement
+    definition: >-
+      A section or sentence that presents the goal, objective or intent of the work in
+      its own right. The bare one-line label list `Goals: ...` at the top of a document
+      is the control every spec carries and does not count.
+    judge_fallback: true
+    rules:
+      section_headers:
+        - '(?<!non-)(?<!non )(?<!no-)\bgoals?\b'
+        - '\bobjectives?\b'
+        - '\b(intent|purpose|vision|mission|north star)\b'
+      phrase_patterns:
+        - '\b(the|our|its|primary|main|overall) (goal|objective|aim|intent|purpose) (is|of)\b'
+        - '\bwe (aim|intend|want) to\b'
+
+  - id: customer_narrative
+    name: Customer story, press-release voice, or problem told from the user's side
+    definition: >-
+      A customer story, a press-release passage, a customer quote, a user story or a
+      problem statement told from the user's side rather than the builder's.
+    judge_fallback: true
+    rules:
+      section_headers:
+        - '\b(customer|user)(''s)? (story|stories|quote|narrative|problem|side)\b'
+        - '\bpress release\b'
+        - '\buser stor(y|ies)\b'
+        - '\bproblem\b'
+        - '\bpersonas?\b'
+        - '\bwho (is this|it is) for\b'
+      line_patterns:
+        - '^\s*(?:[-*]\s+)?as an? .+?,? I (want|need|can)\b'
+        - '\bfor immediate release\b'
+      phrase_patterns:
+        - '\bas an? [\w -]+, I (want|need)\b'
+
+  - id: success_metric
+    name: Measurable definition of success
+    definition: >-
+      A measurable statement of what success looks like: a metric, a target or a
+      threshold the finished work is judged against.
+    judge_fallback: true
+    rules:
+      section_headers:
+        - '\bsuccess\b'
+        - '\b(metrics?|kpis?|measures? of|how we(''ll| will) measure)\b'
+      line_patterns:
+        - '^\s*(?:[-*]\s+)?(success metric|metric|kpi|target)s?\s*:'
+      phrase_patterns:
+        - '\bsuccess (is|means|looks like|metric)\b'
+        - '\b(is|are|will be) measured by\b'
+
+  - id: non_goals
+    name: Explicit out-of-scope list
+    definition: >-
+      An explicit list or statement of what is out of scope, a non-goal or a no-go.
+    judge_fallback: false
+    rules:
+      section_headers:
+        - '\bnon-? ?goals?\b'
+        - '\bno-?gos?\b'
+        - '\b(out of|not in) scope\b'
+        - '\bwon''?t (do|have|build)\b'
+      line_patterns:
+        - '^\s*(?:[-*]\s+)?(non-?goals?|out of scope|not in scope)\s*:'
+      phrase_patterns:
+        - '\b(is|are|stays?|remains?) out of scope\b'
+        - '\bis not a goal\b'
+
+  - id: priorities
+    name: Ranked or tiered requirements (P0/P1, must/should)
+    definition: >-
+      Requirements that are ranked or grouped into tiers, such as P0/P1/P2 or
+      must/should/could.
+    judge_fallback: false
+    rules:
+      section_headers:
+        - '\bP[0-3]\b'
+        - '\b(must|should|could|nice to)[- ]haves?\b'
+        - '\bpriorit(y|ies|ized|ised)\b'
+        - '^(must|should|could)\b'
+      line_patterns:
+        - '^\s*[-*]\s+\[(must|should|could|P[0-3])\]'
+        - '^\s*[-*]\s+\*\*(must|should|could|P[0-3])\b'
+        - '^\s*[-*]\s+\(?P[0-3]\)?\s*[:.-]'
+        - '^\|.*\bpriority\b.*\|'
+
+  - id: acceptance_criteria
+    name: Testable conditions per requirement
+    definition: >-
+      Conditions attached to requirements that say how each one is checked: acceptance
+      criteria, a definition of done, a checklist, Given/When/Then cases or a table of
+      pass criteria.
+    judge_fallback: false
+    rules:
+      section_headers:
+        - '\bacceptance\b'
+        - '\bdefinition of done\b'
+        - '\bpass criteri(a|on)\b'
+        - '\bevals?\b'
+      line_patterns:
+        - '^\s*[-*]\s+\[[ xX]\]'
+        - '^\s*(?:[-*]\s+)?AC[- ]?\d+\b'
+        - '\bgiven\b.+\bwhen\b.+\bthen\b'
+        - '^\|.*\bpass criteri(a|on)\b.*\|'
+        - '^\s*(?:[-*]\s+)?accepted when\b'
+
+  - id: examples
+    name: Worked input to expected output cases
+    definition: >-
+      Worked cases that pair a concrete input with the expected output.
+    judge_fallback: false
+    rules:
+      section_headers:
+        - '\b(worked )?examples?\b'
+        - '\bsample (runs?|sessions?|inputs?|outputs?)\b'
+      line_patterns:
+        - '\bexample\s*:'
+        - '\b(e\.g\.|for example|for instance)'
+        - '`[^`]+`\s*(→|->|=>|gives|returns|prints|yields)\s*`[^`]+`'
+        - '^\|.*\binput\b.*\|.*\b(expected|output)\b.*\|'
+
+  - id: rationale
+    name: Reasons attached to decisions
+    definition: >-
+      Reasons given for goals, requirements or decisions: why something is wanted, not
+      only what is wanted.
+    judge_fallback: true
+    rules:
+      section_headers:
+        - '\b(rationale|reasoning|motivation)\b'
+        - '^why\b'
+      line_patterns:
+        - '^\s*(?:[-*]\s+)?(why|reason|rationale)\b[^:]{0,60}:'
+      phrase_patterns:
+        - '\bbecause\b'
+        - '\bso that\b'
+        - '\bthe reason (is|for)\b'
+        - '\bthis matters\b'
+
+  - id: open_questions
+    name: Explicit unknowns and assumptions
+    definition: >-
+      Things the document says it does not know or is assuming: open questions,
+      unknowns, assumptions, items still to be decided.
+    judge_fallback: false
+    rules:
+      section_headers:
+        - '\bopen (questions?|issues?)\b'
+        - '\bunknowns?\b'
+        - '\bassumptions?\b'
+        - '\b(to be decided|tbd)\b'
+      line_patterns:
+        - '^\s*(?:[-*]\s+)?(assumption|open question|unknown|tbd)s?\s*:'
+      phrase_patterns:
+        - '\bwe (assume|are assuming)\b'
+        - '\b(it is|it''s|remains) (unclear|unknown|undecided)\b'
+
+  - id: edge_cases
+    name: A dedicated edge-case or failure-mode section
+    definition: >-
+      A section set aside for edge cases, error handling or failure modes, apart from
+      the main requirements.
+    judge_fallback: false
+    rules:
+      section_headers:
+        - '\b(edge|corner)[- ]cases?\b'
+        - '\bfailure modes?\b'
+        - '\berror (handling|cases?)\b'
+        - '\brabbit holes?\b'
+        - '\bguardrails?\b'
+
+  - id: alternatives
+    name: Options considered and rejected
+    definition: >-
+      Options that were considered and not chosen, with or without the reason.
+    judge_fallback: false
+    rules:
+      section_headers:
+        - '\balternatives?\b'
+        - '\boptions? (considered|rejected)\b'
+        - '\b(considered|rejected)\b'
+        - '\btrade-?offs?\b'
+      line_patterns:
+        - '^\s*(?:[-*]\s+)?(alternative|option|rejected)s?\b[^:]{0,40}:'
+      phrase_patterns:
+        - '\bwe considered\b'
+        - '\b(was|were) (considered and )?rejected\b'
