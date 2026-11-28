@@ -67,6 +67,13 @@ def test_cli_help_lists_every_subcommand():
 
 
 def test_cli_stub_exits_nonzero():
-    result = CliRunner().invoke(app, ["obfuscate"])
+    import typer
+
+    from hippo.cli import _stub
+
+    target = typer.Typer()
+    _stub(target, "later", "M99")
+    _stub(target, "other", "M99")
+    result = CliRunner().invoke(target, ["later"])
     assert result.exit_code == 1
-    assert "M4" in result.output
+    assert "M99" in result.output

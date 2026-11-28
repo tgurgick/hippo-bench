@@ -16,6 +16,8 @@ Two behaviours, chosen by the request:
 
 from __future__ import annotations
 
+import importlib
+import importlib.util
 import json
 import re
 from pathlib import Path
@@ -58,7 +60,13 @@ class MockLLM:
         if model.startswith(VERDICT_PREFIX):
             yes = model == VERDICT_PREFIX + "yes"
             reply = {"agree": yes, "verdict": "surface" if yes else "behavior", "reason": "mock"}
-            return _response("", json.dumps(reply), [], "end_turn")
+            return make_response("", json.dumps(reply), [], "end_turn")
+        kind = model.partition(":")[0]
+        if ":" in model and importlib.util.find_spec(f"hippo.llm.mocks.{kind}") is not None:
+            # A stage's own mock mode: hippo/llm/mocks/<kind>.py exposes
+            # respond(arg, system, messages, tools) -> LLMResponse.
+            module = importlib.import_module(f"hippo.llm.mocks.{kind}")
+            return module.respond(model.partition(":")[2], system, messages, tools)
         if not tools:
             return self._render(messages)
         if model.startswith(EXTRACT_PREFIX):
@@ -83,15 +91,15 @@ class MockLLM:
         elif step == 3:
             call = ToolCall("mock_3", "finish", {})
         else:
-            return _response("", "DONE", [], "end_turn")
-        return _response("", f"Calling {call.name}.", [call], "tool_use")
+            return make_response("", "DONE", [], "end_turn")
+        return make_response("", f"Calling {call.name}.", [call], "tool_use")
 
     def _render(self, messages: list[dict[str, Any]]) -> LLMResponse:
         content = messages[-1]["content"]
         text = content if isinstance(content, str) else str(content)
         m = re.search(r"<skeleton>\n?(.*?)\n?</skeleton>", text, re.S)
         out = m.group(1) if m else text
-        return _response(text, out, [], "end_turn")
+        return make_response(text, out, [], "end_turn")
 
     def _build(self, model: str, messages: list[dict[str, Any]]) -> LLMResponse:
         files = _script_files(model)
@@ -99,14 +107,14 @@ class MockLLM:
         if step < len(files):
             path, body = files[step]
             call = ToolCall(f"mock_{step}", "write_file", {"path": path, "content": body})
-            return _response(body, f"Writing {path}.", [call], "tool_use")
+            return make_response(body, f"Writing {path}.", [call], "tool_use")
         if step == len(files):
             call = ToolCall(f"mock_{step}", "bash", {"command": "ls -R ."})
-            return _response("", "Checking the workspace.", [call], "tool_use")
-        return _response("", "DONE", [], "end_turn")
+            return make_response("", "Checking the workspace.", [call], "tool_use")
+        return make_response("", "DONE", [], "end_turn")
 
 
-def _response(prompt: str, text: str, calls: list[ToolCall], stop: str) -> LLMResponse:
+def make_response(prompt: str, text: str, calls: list[ToolCall], stop: str) -> LLMResponse:
     raw: list[Any] = [{"type": "text", "text": text}]
     raw += [{"type": "tool_use", "id": c.id, "name": c.name, "input": c.input} for c in calls]
     usage = Usage(input_tokens=len(prompt) // 4, output_tokens=len(text) // 4 + 1)

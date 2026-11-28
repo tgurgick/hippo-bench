@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import importlib
+import importlib.util
 import json
 from pathlib import Path
 
@@ -148,28 +150,44 @@ def extract(
     typer.echo(f"edit it, then run: hippo extract {task} --approve")
 
 
-def _stub(name: str, milestone: str) -> None:
+def _stub(target: typer.Typer, name: str, milestone: str) -> None:
     def command() -> None:
         typer.echo(f"'hippo {name}' is not implemented yet; it arrives in {milestone}.")
         raise typer.Exit(code=1)
 
     command.__doc__ = f"Not implemented yet ({milestone})."
-    app.command(name=name)(command)
+    target.command(name=name)(command)
 
 
-for _name, _milestone in [
-    ("obfuscate", "M4"),
-    ("probe", "M4"),
-    ("render", "M3"),
-    ("verify", "M3"),
-    ("build", "M5"),
-    ("grade", "M6"),
-    ("analyze", "M6"),
-    ("scenario", "M8"),
-    ("write", "M9"),
-    ("specscore", "M9"),
-]:
-    _stub(_name, _milestone)
+# Each of these lives in hippo/commands/<name>.py and exposes ``command``. Until that
+# module exists the subcommand is a stub that exits non-zero.
+STAGE_COMMANDS = {
+    "obfuscate": "M4",
+    "probe": "M4",
+    "render": "M3",
+    "verify": "M3",
+    "build": "M5",
+    "grade": "M6",
+    "analyze": "M6",
+    "scenario": "M8",
+    "write": "M9",
+    "specscore": "M9",
+    "calibrate": "M5",
+    "change": "M5",
+    "ingredients": "M11",
+}
+
+
+def register_stage_commands(target: typer.Typer) -> None:
+    for name, milestone in STAGE_COMMANDS.items():
+        if importlib.util.find_spec(f"hippo.commands.{name}") is None:
+            _stub(target, name, milestone)
+        else:
+            module = importlib.import_module(f"hippo.commands.{name}")
+            target.command(name=name)(module.command)
+
+
+register_stage_commands(app)
 
 
 if __name__ == "__main__":
