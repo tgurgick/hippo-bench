@@ -1,0 +1,9 @@
+id: cr1
+text: >-
+  Two changes from finance. First, orders can now be cancelled: `cancelled` is a new
+  allowed status, and cancelled orders are left out of exports unless they are asked for
+  with `--status cancelled`. Second, an export with no orders to write should no longer
+  produce a header-only file: it must fail with exit code 1 and an error message
+  containing `nothing to export`, and leave any existing file at the output path alone.
+changed_fact_ids: [F-005, F-010, F-014]
+removed_test_ids: ["test_ordex.py::test_export_empty_store"]
