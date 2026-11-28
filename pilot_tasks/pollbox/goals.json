@@ -1,0 +1,20 @@
+[
+  {
+    "id": "G-1",
+    "statement": "Every respondent counts exactly once, for the answers they actually gave: nobody is double-counted, and nobody's choice is counted more or less than they made it.",
+    "success_metric": "A hand recount of any question from the raw response files matches the report exactly, for every survey Tolland Works Council has published.",
+    "rationale": "The council's survey results decide how the staff budget is spent. No one person's input may weigh more than anyone else's, whatever they do with the form."
+  },
+  {
+    "id": "G-2",
+    "statement": "Council volunteers can feed in the response files exactly as the survey form and their spreadsheet program export them, with no hand-editing first.",
+    "success_metric": "A file saved straight from a spreadsheet program tallies identically to the same data typed out by hand, with zero rows lost or misread.",
+    "rationale": "The volunteers are not technical. Any manual clean-up step is where rows have gone missing in the past, and free-text comments are written by staff who type whatever they like."
+  },
+  {
+    "id": "G-3",
+    "statement": "The report can be published and scripted against as it stands: every row read is accounted for, and what happened is unambiguous from the exit code and the output.",
+    "success_metric": "The row totals in every report add up to the rows read, and the nightly job can tell a finished tally from unusable input without parsing prose.",
+    "rationale": "Results go on the intranet automatically each night while a survey is open, and members challenge any number they cannot trace back to the responses."
+  }
+]
