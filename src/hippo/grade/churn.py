@@ -34,11 +34,11 @@ def snapshot_repo(run_dir: Path) -> Path:
     return Path(run_dir) / "snapshots"
 
 
-def git(repo: Path, *args: str) -> bytes:
+def git(repo: Path, *args: str, stdin: bytes = b"") -> bytes:
     """Run a read-only git command in ``repo`` and return its stdout."""
     proc = subprocess.run(
         ["git", "-C", str(repo), *args],
-        stdin=subprocess.DEVNULL,
+        input=stdin,
         capture_output=True,
         check=False,
     )

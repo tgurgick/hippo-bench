@@ -528,10 +528,10 @@ def test_ablation_deltas_are_variant_minus_parent_per_family(tmp_path):
 
 def test_swirl_is_normalized_and_needs_five_seeds():
     same = [{"a": "pass", "b": "fail"}] * 5
-    assert ingredient_report.normalized_divergence(same) == 0
-    assert ingredient_report.normalized_divergence([{"a": "pass"}] * 5) is None  # p == 1
+    assert ingredient_report.seed_divergence(same) == 0
+    assert ingredient_report.seed_divergence([{"a": "pass"}] * 5) is None  # p == 1
     split = [{"a": "pass", "b": "fail"}, {"a": "fail", "b": "pass"}]
-    assert ingredient_report.normalized_divergence(split) == pytest.approx(2.0)
+    assert ingredient_report.seed_divergence(split) == pytest.approx(2.0)
     swirl = next(m for m in ingredient_report.MEASURES if m.family == "Swirl")
     cell = [
         _row("t0", "composed-c00", s, ALL_OFF, 0.5, 0.5, test_results=split[s % 2])

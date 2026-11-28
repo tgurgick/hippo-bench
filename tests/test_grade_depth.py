@@ -16,7 +16,7 @@ from hippo.extract.judge import BudgetExceeded
 from hippo.grade import drift, rubric
 from hippo.grade.churn import compute_churn, list_snapshots
 from hippo.grade.hygiene import check_hygiene, workspace_files
-from hippo.grade.trajectory import area_under_curve, grade_trajectory
+from hippo.grade.trajectory import area_under_curve, extract_snapshot, grade_trajectory
 from hippo.llm.mock import MockLLM
 from hippo.sandbox.base import ExecResult
 from hippo.sandbox.local import LocalSandbox
@@ -99,6 +99,40 @@ def commit_snapshot(run_dir: Path, turn: int, files: dict[str, str]) -> None:
     write_workspace(repo / "workspace", files)
     git("add", "-A")
     git("commit", "-q", "--allow-empty", "-m", f"turn {turn}")
+
+
+def test_snapshot_unpacking_ignores_attributes_and_escaping_links(tmp_path):
+    """A builder cannot hide files from its trajectory, or point the unpack outside it."""
+    run_dir = tmp_path / "run"
+    workspace = run_dir / "snapshots" / "workspace"
+    outside = tmp_path / "outside.txt"
+    outside.write_text("host file\n")
+    files = {
+        ".gitattributes": "hidden.py export-ignore\npkg/ export-ignore\n",
+        "hidden.py": "x = 1\n",
+        "pkg/mod.py": "y = 2\n",
+        "shown.py": "z = 3\n",
+    }
+    write_workspace(workspace, files)
+    (workspace / "inside").symlink_to("shown.py")
+    (workspace / "escape").symlink_to(outside)
+    (workspace / "up").symlink_to("../../..")
+    repo = run_dir / "snapshots"
+    identity = ["-c", "user.name=hippo", "-c", "user.email=hippo@localhost"]
+    for args in (["init", "-q"], ["add", "-A"], ["commit", "-q", "-m", "turn 1"]):
+        subprocess.run(["git", *identity, *args], cwd=repo, check=True, capture_output=True)
+    [snap] = list_snapshots(repo)
+
+    out = extract_snapshot(repo, snap, tmp_path / "unpacked")
+
+    assert {p.name: p.read_text() for p in out.rglob("*.py")} == {
+        "hidden.py": "x = 1\n",
+        "mod.py": "y = 2\n",
+        "shown.py": "z = 3\n",
+    }
+    assert (out / "inside").is_symlink() and (out / "inside").read_text() == "z = 3\n"
+    assert not (out / "escape").exists() and not (out / "escape").is_symlink()
+    assert not (out / "up").is_symlink()
 
 
 # --- rubric ---------------------------------------------------------------------

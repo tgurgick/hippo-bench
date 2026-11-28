@@ -8,7 +8,7 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
-from hippo.tasks import Fact, Goal
+from hippo.tasks import Fact, Goal, fact_problems
 
 MIN_COVERAGE = 0.95
 IMPLIED_SHARE = (0.10, 0.20)
@@ -42,35 +42,19 @@ def check_extraction(
     (any of them might be agreed), agreed facts after."""
     r = CheckReport(tests_total=len(test_ids))
     known_tests = set(test_ids)
-    goal_ids = {g.id for g in goals}
-    if not 1 <= len(goals) <= 3:
-        r.problems.append(f"a task needs 1-3 goals, found {len(goals)}")
+    r.problems += fact_problems(goals, facts, implied_ids)
     seen: set[str] = set()
-    implied_tests: set[str] = set()
-    stated_tests: set[str] = set()
     for f in facts:
         if f.id in seen:
             r.problems.append(f"{f.id} appears more than once")
         seen.add(f.id)
-        if not f.goal_ids or not set(f.goal_ids) <= goal_ids:
-            r.problems.append(f"{f.id} links to no known goal; the goals may be incomplete")
         for t in f.test_ids:
             if t not in known_tests:
                 r.problems.append(f"{f.id} maps to a test that does not exist: {t}")
-        if f.testable and not f.test_ids:
-            r.problems.append(f"{f.id} is testable but maps to no test")
-        if f.id in implied_ids:
-            if f.category == "interface":
-                r.problems.append(f"{f.id}: interface facts are never goal-implied")
-            if f.priority == "could":
-                r.problems.append(f"{f.id}: goal-implied facts are must or should only")
-            if not f.test_ids:
-                r.problems.append(f"{f.id}: a goal-implied fact needs a test")
-        (implied_tests if f.id in implied_ids else stated_tests).update(f.test_ids)
-    for t in sorted(implied_tests & stated_tests):
-        r.problems.append(f"test {t} maps to both goal-implied and other facts")
+        if f.id in implied_ids and not f.test_ids:
+            r.problems.append(f"{f.id}: a goal-implied fact needs a test")
 
-    mapped = (implied_tests | stated_tests) & known_tests
+    mapped = {t for f in facts for t in f.test_ids} & known_tests
     r.tests_mapped = len(mapped)
     r.unmapped_tests = [t for t in test_ids if t not in mapped]
     if not test_ids:

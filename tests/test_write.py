@@ -90,9 +90,11 @@ def test_request_holds_only_bundle_and_format(
     sent = json.dumps(call)
     for sentinel in SENTINELS:
         assert sentinel not in sent
-    # The request is exactly the bundle documents and the format's two files, in tags.
+    # The request is exactly the bundle documents and the format's outline, in tags.
+    # The render prompt is the renderer's: it talks about a skeleton the writer never has.
     rest = message["content"]
-    for piece in (*bundle.values(), *(p.read_text() for p in sorted(format_dir.iterdir()))):
+    assert "Keep it to one page." not in rest
+    for piece in (*bundle.values(), (format_dir / "outline.md").read_text()):
         assert piece.strip() in rest
         rest = rest.replace(piece.strip(), "", 1)
     for tag in ("<materials>", "</materials>", "<format>", "</format>", "</document>"):

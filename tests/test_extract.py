@@ -182,6 +182,19 @@ def test_extraction_is_resumable(task_root, store):
     assert key1 == key2 and len(calls) == n
 
 
+def test_a_provider_failure_stores_no_extraction(task_root, store):
+    """A transport error is not an extraction: nothing is stored, so a re-run retries."""
+
+    class Down:
+        def complete(self, **_: object) -> None:
+            raise ConnectionError("provider unreachable")
+
+    cfg = config()
+    with pytest.raises(ConnectionError):
+        stage.run_extract_stage(task_root, cfg, store, llm_factory=lambda _: Down(), echo=print)
+    assert not store.exists(stage.STAGE, stage.extract_key(store, task_root, cfg))
+
+
 def test_a_fact_is_goal_implied_only_if_both_reviewers_agree(task_root, store):
     path = extract_to_review(task_root, store, config())
 

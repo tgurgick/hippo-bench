@@ -1,16 +1,17 @@
 """Trajectory: the hidden tests run against every snapshot (SPEC §3.7 item 7).
 
-Each snapshot is unpacked on the host with ``git archive`` (text handling only; the
-code is never run on the host) and graded in its own fresh sandbox. Results are cached
-in the store per snapshot tree, so a re-run, or two snapshots with the same content,
-grade once.
+Each snapshot is unpacked on the host by reading its blobs from the object store,
+which ignores any ``.gitattributes`` the builder wrote (``git archive`` would honour an
+``export-ignore`` and let a build hide files from its own trajectory). The code is never
+run on the host; each snapshot is graded in its own fresh sandbox. Results are cached in
+the store per snapshot tree, so a re-run, or two snapshots with the same content, grade
+once.
 """
 
 from __future__ import annotations
 
-import io
 import json
-import tarfile
+import os
 import tempfile
 from collections.abc import Callable
 from pathlib import Path
@@ -27,21 +28,54 @@ STAGE = "trajectory"
 RESULTS = "results.json"
 
 
+def _read_blobs(repo: Path, shas: list[str]) -> dict[str, bytes]:
+    """Raw blob contents by id, from one ``git cat-file --batch`` (no filters applied)."""
+    out = git(repo, "cat-file", "--batch", stdin="".join(f"{s}\n" for s in shas).encode())
+    blobs: dict[str, bytes] = {}
+    pos = 0
+    for sha in shas:
+        end = out.index(b"\n", pos)
+        size = int(out[pos:end].split()[2])
+        blobs[sha] = out[end + 1 : end + 1 + size]
+        pos = end + 1 + size + 1  # each blob is followed by a newline
+    return blobs
+
+
 def extract_snapshot(repo: Path, snap: Snapshot, dest: Path) -> Path:
-    """Unpack one snapshot under ``dest`` and return its workspace directory."""
-    archive = git(repo, "archive", "--format=tar", snap.tree)
-    try:
-        with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
-            for member in tar:
-                try:
-                    tar.extract(member, dest, filter="data")
-                except tarfile.FilterError:
-                    # Built by untrusted code: a link or path that leaves the snapshot
-                    # is left out rather than followed.
-                    continue
-    except tarfile.ReadError:
-        pass  # an empty tree archives to an empty stream; the workspace is just empty
-    workspace = dest / SNAPSHOT_ROOT
+    """Unpack one snapshot under ``dest`` and return its workspace directory.
+
+    Every file in the tree is written, whatever a ``.gitattributes`` in it says: the
+    blobs are read straight from the object store, so ``export-ignore``, filters and
+    hooks have no say. A link that would lead out of ``dest`` is left out.
+    """
+    root = Path(dest).resolve()
+    entries: list[tuple[str, str, Path]] = []
+    for line in git(repo, "ls-tree", "-r", "-z", snap.tree).split(b"\0"):
+        if not line:
+            continue
+        meta, _, raw_path = line.partition(b"\t")
+        mode, kind, sha = meta.decode().split()
+        target = root / os.fsdecode(raw_path)
+        # Built by untrusted code: only files and links, and only under ``dest``.
+        if kind == "blob" and Path(os.path.normpath(target)).is_relative_to(root):
+            entries.append((mode, sha, target))
+    blobs = _read_blobs(repo, sorted({sha for _, sha, _ in entries}))
+    links: list[Path] = []
+    for mode, sha, target in entries:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if mode == "120000":
+            target.symlink_to(os.fsdecode(blobs[sha]))
+            links.append(target)
+        else:
+            target.write_bytes(blobs[sha])
+            if mode == "100755":
+                target.chmod(0o755)
+    # Dropping one link can change where another leads, so repeat until all stay inside.
+    while escaping := [ln for ln in links if not Path(os.path.realpath(ln)).is_relative_to(root)]:
+        for link in escaping:
+            link.unlink()
+            links.remove(link)
+    workspace = root / SNAPSHOT_ROOT
     workspace.mkdir(parents=True, exist_ok=True)
     return workspace
 

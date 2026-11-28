@@ -14,7 +14,7 @@ from hippo.render.stage import render_to_store, render_worst_case_usd
 from hippo.store import Store
 from hippo.tasks import Task, resolve_task
 
-TASK_ARG = typer.Argument(help="Task reference: path:<dir>, repo:<id> or prdbench:<id>.")
+TASK_ARG = typer.Argument(help="Task reference: path:<dir> or repo:<id>.")
 CONFIG_OPT = typer.Option(..., "--config", "-c", help="Experiment YAML.")
 FORMAT_OPT = typer.Option(
     [], "--format", "-f", help="Format to use; repeatable. Default: the config's formats."
