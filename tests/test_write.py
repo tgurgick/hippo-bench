@@ -184,6 +184,7 @@ def test_write_command_estimates_then_writes(
     scenario: Path, format_dir: Path, tmp_path: Path
 ) -> None:
     from hippo.cli import app
+    from hippo.degrade.scenario import content_hash
 
     cfg = {
         "name": "write-unit",
@@ -200,6 +201,11 @@ def test_write_command_estimates_then_writes(
     store = tmp_path / "store"
     args = ["write", str(scenario), "-c", str(path), "--samples", "2", "--store", str(store)]
     runner = CliRunner()
+    refused = runner.invoke(app, [*args, "--estimate"])
+    assert refused.exit_code != 0 and "has not been approved" in refused.output
+    # Test setup only: this throwaway scenario stands in for a reviewed one.
+    record = {"content_hash": content_hash(scenario)}
+    (scenario / "approval.json").write_text(json.dumps(record))
     est = runner.invoke(app, [*args, "--estimate"])
     assert est.exit_code == 0 and "2 specs" in est.output and "worst case $0.00" in est.output
     assert not store.exists()

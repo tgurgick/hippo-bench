@@ -57,7 +57,7 @@ def stated_tests_source(task: Task) -> str:
 
     def is_implied(node: ast.stmt, file: str) -> bool:
         # A test class with any goal-implied test in it is dropped whole.
-        if not isinstance(node, ast.FunctionDef | ast.ClassDef):
+        if not isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
             return False
         own = f"{file}::{node.name}"
         return any(t == own or t.startswith(own + "::") for t in implied)

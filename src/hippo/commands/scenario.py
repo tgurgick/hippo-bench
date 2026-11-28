@@ -82,6 +82,10 @@ def command(
         raise typer.BadParameter("--sandbox must be 'docker' or 'local'")
     if sandbox == "local" and paid:
         raise typer.BadParameter("sandbox 'local' has no isolation; use it with mock models only")
+    if sandbox == "local" and the_task.meta is not None and the_task.meta.repo_url:
+        # Directive tests run the task's reference. Code fetched from a repo never runs
+        # on the host; only hand-written tasks may use the local sandbox.
+        raise typer.BadParameter("sandbox 'local' runs the reference on this machine; use docker")
 
     def new_sandbox() -> Sandbox:
         if sandbox == "local":

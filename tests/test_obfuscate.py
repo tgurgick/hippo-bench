@@ -170,7 +170,7 @@ def test_flags_ids_and_test_mapping_survive(obfuscated):
         "input": "extract --out out.csv",
         "expected": "extracted 2 orders",
     }
-    assert by_id["F-003"].example["expected"] == "A1\\tAda\\t5.00\\tpending"
+    assert by_id["F-003"].example["expected"] == "A1\\tAna\\t5.00\\tpending"
 
 
 # --- failures store nothing --------------------------------------------------------

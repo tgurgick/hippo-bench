@@ -176,10 +176,11 @@ def test_normalized_divergence_is_undefined_at_zero_and_one():
 def _swirl_rows(vectors: list[list[bool]]) -> list[dict[str, Any]]:
     return [
         {
+            "seed": seed,
             "test_results": {f"t{i}": "pass" if ok else "fail" for i, ok in enumerate(v)},
             "drift": {"extra_surface": ["x"]},
         }
-        for v in vectors
+        for seed, v in enumerate(vectors)
     ]
 
 

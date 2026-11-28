@@ -136,7 +136,8 @@ class ExperimentConfig(_Strict):
     judge: ModelRef | None = None
     builders: list[BuilderRef] = Field(min_length=1)
     seeds: int = Field(3, gt=0)
-    swirl_seeds: int | None = None
+    # Swirl needs at least 5 seeds per cell (SPEC §3.7); fewer is refused, not computed.
+    swirl_seeds: int | None = Field(None, ge=5)
     budget: Budget = Budget()
     max_cost_usd: float = Field(gt=0, description="Experiment spend cap; a hard stop.")
     concurrency: int = Field(1, gt=0)

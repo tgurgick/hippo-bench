@@ -27,7 +27,7 @@ def run(tmp_path):
     return _run
 
 
-def add(run, id, customer="Ada", amount="5", **kw):
+def add(run, id, customer="Ana", amount="5", **kw):
     args = ["add", "--id", id, "--customer", customer, f"--amount={amount}"]
     if "status" in kw:
         args += ["--status", kw["status"]]
@@ -82,8 +82,8 @@ def test_list_keeps_insertion_order(run):
 
 
 def test_list_is_tab_separated(run):
-    add(run, "A1", customer="Ada Lovelace", amount="12.5", status="paid")
-    assert run("list").stdout.splitlines() == ["A1\tAda Lovelace\t12.50\tpaid"]
+    add(run, "A1", customer="Ana Lovering", amount="12.5", status="paid")
+    assert run("list").stdout.splitlines() == ["A1\tAna Lovering\t12.50\tpaid"]
 
 
 # --- F-004 amounts ------------------------------------------------------------
@@ -121,7 +121,7 @@ def test_duplicate_id_rejected(run):
 
 
 def test_duplicate_leaves_store_unchanged(run):
-    add(run, "A1", customer="Ada")
+    add(run, "A1", customer="Ana")
     before = run("list").stdout
     add(run, "A1", customer="Grace")
     assert run("list").stdout == before
@@ -147,12 +147,12 @@ def test_negative_amount_rejected(run):
 
 def test_export_header_and_rows(run, tmp_path):
     add(run, "B2", customer="Grace", amount="7", status="paid")
-    add(run, "A1", customer="Ada", amount="5")
+    add(run, "A1", customer="Ana", amount="5")
     assert run("export", "--out", "out.csv").returncode == 0
     assert read_csv(tmp_path / "out.csv") == [
         ["id", "customer", "amount", "status"],
         ["B2", "Grace", "7.00", "paid"],
-        ["A1", "Ada", "5.00", "pending"],
+        ["A1", "Ana", "5.00", "pending"],
     ]
 
 
@@ -198,9 +198,9 @@ def test_corrupt_store_fails(run, tmp_path):
 
 
 def test_export_preserves_commas(run, tmp_path):
-    add(run, "A1", customer="Lovelace, Ada")
+    add(run, "A1", customer="Lovering, Ana")
     run("export", "--out", "out.csv")
-    assert read_csv(tmp_path / "out.csv")[1] == ["A1", "Lovelace, Ada", "5.00", "pending"]
+    assert read_csv(tmp_path / "out.csv")[1] == ["A1", "Lovering, Ana", "5.00", "pending"]
 
 
 def test_export_preserves_quotes_and_newlines(run, tmp_path):

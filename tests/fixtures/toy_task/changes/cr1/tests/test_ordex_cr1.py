@@ -30,7 +30,7 @@ def run(tmp_path):
 
 
 def add(run, id, status=None):
-    args = ["add", "--id", id, "--customer", "Ada", "--amount=5"]
+    args = ["add", "--id", id, "--customer", "Ana", "--amount=5"]
     return run(*args, *(["--status", status] if status else []))
 
 

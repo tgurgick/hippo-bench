@@ -218,6 +218,7 @@ def test_score_is_stored_once_with_no_total(tmp_path: Path) -> None:
 def test_specscore_command(tmp_path: Path) -> None:
     from hippo.cli import app
     from hippo.degrade.manifest import read_bundle
+    from hippo.degrade.scenario import content_hash
     from hippo.write.writer import write_specs
 
     scenario = tmp_path / "scenarios" / "toy-01"
@@ -250,6 +251,11 @@ def test_specscore_command(tmp_path: Path) -> None:
     write_specs(read_bundle(scenario, "L1"), fmt, writers, 1, store, 1.0)
     args = ["specscore", str(scenario), "-c", str(cfg_path), "--store", str(store.root)]
     runner = CliRunner()
+    refused = runner.invoke(app, [*args, "--estimate"])
+    assert refused.exit_code != 0 and "has not been approved" in refused.output
+    # Test setup only: this throwaway scenario stands in for a reviewed one.
+    record = {"content_hash": content_hash(scenario)}
+    (scenario / "approval.json").write_text(json.dumps(record))
     est = runner.invoke(app, [*args, "--estimate"])
     assert est.exit_code == 0 and "1 specs" in est.output
     assert not (store.root / "spec_scores").exists()

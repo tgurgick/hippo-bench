@@ -255,7 +255,13 @@ class DockerSandbox:
             with tarfile.open(fileobj=buf) as tar:
                 # The archive is written by untrusted code: the "data" filter rejects
                 # absolute paths, links that escape, and device files.
-                tar.extractall(tmp, filter="data")
+                # A member the filter rejects (an absolute symlink from a virtualenv,
+                # say) is left out; one bad member must not lose the whole workspace.
+                for member in tar:
+                    try:
+                        tar.extract(member, tmp, filter="data")
+                    except tarfile.FilterError:
+                        continue
             shutil.copytree(Path(tmp) / name, host_dir, dirs_exist_ok=True, symlinks=True)
 
     def close(self) -> None:

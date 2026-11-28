@@ -8,6 +8,7 @@ import typer
 
 from hippo.config import load_config
 from hippo.degrade.manifest import bundle_dir, read_bundle
+from hippo.degrade.scenario import approval_problem
 from hippo.store import Store
 from hippo.write.writer import estimate_write_usd, no_spec, write_specs
 
@@ -24,6 +25,9 @@ def command(
     cfg = load_config(config)
     if not cfg.writers:
         raise typer.BadParameter("the config lists no writers")
+    problem = approval_problem(scenario)
+    if problem:
+        raise typer.BadParameter(f"{scenario} can't be used: {problem} (hippo scenario --approve)")
     # Only the bundle directory is read here. The manifest and tests stay unopened.
     bundles = {
         lv: read_bundle(scenario, lv) for lv in cfg.levels if bundle_dir(scenario, lv).is_dir()

@@ -8,6 +8,7 @@ import typer
 
 from hippo.config import ExperimentConfig, ModelRef, load_config
 from hippo.degrade.manifest import load_manifest, read_bundle
+from hippo.degrade.scenario import approval_problem
 from hippo.llm.base import get_client
 from hippo.specscore.score import ALL_PARTS, estimate_specscore_usd, score_spec
 from hippo.store import Store
@@ -47,6 +48,9 @@ def command(
     cfg = load_config(config)
     if cfg.judge is None:
         raise typer.BadParameter("the config has no judge")
+    problem = approval_problem(scenario)
+    if problem:
+        raise typer.BadParameter(f"{scenario} can't be used: {problem} (hippo scenario --approve)")
     manifest = load_manifest(scenario)
     ref = task or manifest.task
     if ref is None:
