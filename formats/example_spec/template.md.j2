@@ -1,0 +1,28 @@
+# Behavior specification
+
+## Intent
+
+{% for g in goals %}
+- {{ g.statement }}
+{% endfor %}
+
+{% if interface %}
+## Surface
+
+{{ interface }}
+
+{% endif %}
+## Rules
+
+{% for f in facts %}
+### Rule {{ loop.index }} ({{ f.priority }})
+
+{{ f.statement }}
+
+{% if f.example %}
+- Input: `{{ f.example.input }}`
+- Good: `{{ f.example.expected }}`
+- Bad: any result that differs from the good one.
+
+{% endif %}
+{% endfor %}

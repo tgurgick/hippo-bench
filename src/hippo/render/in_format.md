@@ -1,0 +1,1 @@
+The skeleton includes the interface contract. Express it inside the document, in this document's own style, where a reader of this style would look for it. Keep every command, flag, option, file layout, output shape and exit code exact. Do not add an appendix for it.

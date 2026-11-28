@@ -26,8 +26,15 @@
 ### P2: nice to have
 
 {% for f in by_priority.could %}
-- {{ f.statement }}
+- {{ f.statement }}{% if f.example %} Example: `{{ f.example.input }}` gives `{{ f.example.expected }}`.{% endif %}
+
 {% endfor %}
+{% endif %}
+{% if interface %}
+
+## Interface requirements
+
+{{ interface }}
 {% endif %}
 
 ## Success metrics

@@ -1,0 +1,6 @@
+name: ai_prd
+description: "AI PRD, 4D-style: discovery, design, failure modes, guardrails, evals."
+uses_llm: true
+includes_interface: false
+includes_examples: true
+target_length: long

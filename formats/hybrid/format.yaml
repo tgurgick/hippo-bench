@@ -1,0 +1,6 @@
+name: hybrid
+description: "PR/FAQ plus an interface section and an eval appendix."
+uses_llm: true
+includes_interface: true
+includes_examples: true
+target_length: long

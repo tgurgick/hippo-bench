@@ -1,0 +1,21 @@
+# Evals
+
+## Intent
+
+{% for g in goals %}
+- {{ g.statement }}
+{% endfor %}
+
+{% if interface %}
+## How the cases are run
+
+{{ interface }}
+
+{% endif %}
+## Eval cases
+
+| # | Priority | Input | Expected | Pass criterion |
+|---|---|---|---|---|
+{% for f in facts %}
+| {{ loop.index }} | {{ f.priority }} | {% if f.example %}`{{ f.example.input | cell }}`{% else %}any input the criterion covers{% endif %} | {% if f.example %}`{{ f.example.expected | cell }}`{% else %}as the criterion states{% endif %} | {{ f.statement | cell }} |
+{% endfor %}

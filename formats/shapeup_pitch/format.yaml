@@ -1,0 +1,6 @@
+name: shapeup_pitch
+description: "Shape Up pitch: problem, appetite, solution sketch, rabbit holes, no-gos."
+uses_llm: true
+includes_interface: false
+includes_examples: false
+target_length: medium

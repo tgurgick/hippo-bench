@@ -1,0 +1,63 @@
+{% set behavior = facts | selectattr('category', 'in', ['functional', 'ux', 'data']) | list %}
+{% set failures = facts | selectattr('category', 'in', ['error_handling', 'edge_case']) | list %}
+{% set limits = facts | selectattr('category', 'in', ['nfr', 'constraint']) | list %}
+{% set surface = facts | selectattr('category', 'equalto', 'interface') | list %}
+# Design document
+
+## Context
+
+{% for g in goals %}
+- {{ g.rationale }}
+{% endfor %}
+
+## Goals
+
+{% for g in goals %}
+- {{ g.statement }} Measured by: {{ g.success_metric }}
+{% endfor %}
+
+## Non-goals
+
+None recorded.
+
+## Design
+
+{% if behavior %}
+### Behavior
+
+{% for f in behavior %}
+- [{{ f.priority }}] {{ f.statement }}
+{% endfor %}
+
+{% endif %}
+{% if surface or interface %}
+### Interface
+
+{% for f in surface %}
+- [{{ f.priority }}] {{ f.statement }}
+{% endfor %}
+{% if interface %}
+
+{{ interface | demote }}
+{% endif %}
+
+{% endif %}
+{% if failures %}
+### Error handling and edge cases
+
+{% for f in failures %}
+- [{{ f.priority }}] {{ f.statement }}
+{% endfor %}
+
+{% endif %}
+{% if limits %}
+### Constraints
+
+{% for f in limits %}
+- [{{ f.priority }}] {{ f.statement }}
+{% endfor %}
+
+{% endif %}
+## Alternatives considered
+
+None recorded.

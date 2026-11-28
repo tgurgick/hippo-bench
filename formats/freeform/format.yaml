@@ -1,0 +1,7 @@
+name: freeform
+description: "Control with no prescribed structure: write a spec."
+uses_llm: true
+includes_interface: false
+includes_examples: true
+target_length: medium
+writer_only: true
