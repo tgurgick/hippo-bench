@@ -1,0 +1,29 @@
+# The ambiguity ladder (SPEC §3.9.1). Every scenario is written at these levels from one
+# manifest, so the levels differ only in how much is said. `target_present` is the share
+# of non-withheld facts a level should carry; the manifest records what each bundle
+# actually carries.
+levels:
+  - id: L0
+    name: exec one-liner
+    documents: [exec_note.md]
+    adds: One message from a senior stakeholder, a sentence or two, naming the problem loosely.
+    target_present: null   # interface facts plus whatever the one-liner implies
+    goals: never_plain
+  - id: L1
+    name: thread
+    documents: [slack_thread.md]
+    adds: The one-liner opens a chat thread with 3-6 voices, partial answers and tangents. Most facts that appear are buried.
+    target_present: 0.40
+    goals: never_plain
+  - id: L2
+    name: thread + notes
+    documents: [slack_thread.md, interview_notes.md, support_tickets.md, metrics_snapshot.md]
+    adds: The L1 thread plus raw interview notes, a support-ticket summary and a metrics snapshot.
+    target_present: 0.75
+    goals: inferable
+  - id: L3
+    name: full context
+    documents: [slack_thread.md, interview_notes.md, support_tickets.md, metrics_snapshot.md, pm_notes.md]
+    adds: Everything in L2 plus a tidy notes document from a PM. Complete, but notes, not a spec.
+    target_present: 1.00
+    goals: inferable

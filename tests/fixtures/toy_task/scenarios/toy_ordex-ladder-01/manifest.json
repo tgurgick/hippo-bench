@@ -1,0 +1,144 @@
+{
+  "scenario_id": "toy_ordex-ladder-01",
+  "task": "toy_ordex",
+  "levels": [
+    "L0",
+    "L2"
+  ],
+  "facts": {
+    "F-001": {
+      "all": {
+        "presence": "explicit",
+        "location": "api_contract.md"
+      }
+    },
+    "F-002": {
+      "all": {
+        "presence": "explicit",
+        "location": "api_contract.md"
+      }
+    },
+    "F-003": {
+      "L0": {
+        "presence": "absent_at_level"
+      },
+      "L2": {
+        "presence": "implied",
+        "location": "interview_notes.md"
+      }
+    },
+    "F-004": {
+      "L0": {
+        "presence": "absent_at_level"
+      },
+      "L2": {
+        "presence": "explicit",
+        "location": "interview_notes.md"
+      }
+    },
+    "F-005": {
+      "L0": {
+        "presence": "absent_at_level"
+      },
+      "L2": {
+        "presence": "absent_at_level"
+      }
+    },
+    "F-006": {
+      "L0": {
+        "presence": "absent_at_level"
+      },
+      "L2": {
+        "presence": "explicit",
+        "location": "support_tickets.md"
+      }
+    },
+    "F-007": {
+      "L0": {
+        "presence": "absent_at_level"
+      },
+      "L2": {
+        "presence": "explicit",
+        "location": "support_tickets.md"
+      }
+    },
+    "F-008": {
+      "L0": {
+        "presence": "absent_at_level"
+      },
+      "L2": {
+        "presence": "explicit",
+        "location": "interview_notes.md"
+      }
+    },
+    "F-009": {
+      "L0": {
+        "presence": "absent_at_level"
+      },
+      "L2": {
+        "presence": "explicit",
+        "location": "interview_notes.md"
+      }
+    },
+    "F-010": {
+      "L0": {
+        "presence": "absent_at_level"
+      },
+      "L2": {
+        "presence": "absent_at_level"
+      }
+    },
+    "F-011": {
+      "all": {
+        "presence": "withheld"
+      }
+    },
+    "F-012": {
+      "all": {
+        "presence": "goal_implied"
+      }
+    },
+    "F-013": {
+      "all": {
+        "presence": "goal_implied"
+      }
+    }
+  },
+  "goals": {
+    "G-1": {
+      "L0": {
+        "presence": "absent_at_level"
+      },
+      "L2": {
+        "presence": "inferable",
+        "evidence": [
+          "interview_notes.md",
+          "metrics_snapshot.md"
+        ]
+      }
+    },
+    "G-2": {
+      "L0": {
+        "presence": "absent_at_level"
+      },
+      "L2": {
+        "presence": "inferable",
+        "evidence": [
+          "interview_notes.md"
+        ]
+      }
+    }
+  },
+  "directives": [],
+  "priorities": {
+    "top": [
+      "F-008"
+    ],
+    "ranked": [
+      "F-008",
+      "F-006",
+      "F-004"
+    ]
+  },
+  "out_of_scope": []
+}

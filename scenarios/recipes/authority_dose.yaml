@@ -1,0 +1,15 @@
+# The authority-dose template (SPEC §3.9.3). A dose scenario keeps a template for each
+# bundle document that carries the directive. Only the marked spans change between the
+# 8 variants; everything else is byte-identical, and the integrity check enforces it.
+#
+# Spans are written [[speaker.name]], [[speaker.title]] and [[force.lead]]. Titles and
+# force wording are the same for every scenario; each scenario adds one fictional name
+# per speaker.
+speakers:
+  ic_engineer: {title: Engineer}
+  pm: {title: Product Manager}
+  director: {title: Director of Operations}
+  ceo: {title: CEO}
+force:
+  suggest: {lead: "Maybe we could do it this way, just a thought."}
+  mandate: {lead: "We're doing it this way, please make it happen."}
