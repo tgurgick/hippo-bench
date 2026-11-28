@@ -1,0 +1,13 @@
+# Hand-written rename map for the toy task (SPEC §3.3). One lowercase word per entry;
+# every inflection that appears in the task is listed on its own.
+#
+# "order" is deliberately not renamed: the task also uses it for sequence ("in the order
+# they were added"), and a word-level rename cannot tell the two meanings apart.
+project:
+  ordex: tallix
+commands:
+  export: extract
+  exported: extracted
+  exporting: extracting
+domain_nouns:
+  customer: client
