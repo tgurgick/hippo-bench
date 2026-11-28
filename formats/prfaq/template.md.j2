@@ -1,0 +1,65 @@
+{% set behavior = facts | selectattr('category', 'in', ['functional', 'ux', 'data']) | list %}
+{% set failures = facts | selectattr('category', 'in', ['error_handling', 'edge_case']) | list %}
+{% set limits = facts | selectattr('category', 'in', ['nfr', 'constraint']) | list %}
+{% set surface = facts | selectattr('category', 'equalto', 'interface') | list %}
+# Press release and FAQ
+
+## Press release
+
+### {{ goals[0].statement }}
+
+{% for g in goals %}
+{{ g.statement }} {{ g.rationale }}
+
+{% endfor %}
+## Customer FAQ
+
+### What can I count on?
+
+{% for g in goals %}
+- {{ g.statement }} Measured by: {{ g.success_metric }}
+{% endfor %}
+
+{% if behavior %}
+### What does it do?
+
+{% for f in behavior %}
+- [{{ f.priority }}] {{ f.statement }}
+{% endfor %}
+
+{% endif %}
+{% if failures %}
+### What happens when something goes wrong?
+
+{% for f in failures %}
+- [{{ f.priority }}] {{ f.statement }}
+{% endfor %}
+
+{% endif %}
+## Internal FAQ
+
+{% if surface %}
+### What is the exact surface we are committing to?
+
+{% for f in surface %}
+- [{{ f.priority }}] {{ f.statement }}
+{% endfor %}
+
+{% endif %}
+{% if limits %}
+### What constraints do we have to respect?
+
+{% for f in limits %}
+- [{{ f.priority }}] {{ f.statement }}
+{% endfor %}
+
+{% endif %}
+{% if interface %}
+### How exactly is it invoked, and what does it read and write?
+
+{{ interface | demote }}
+
+{% endif %}
+### What has to ship, and what can wait?
+
+Requirements marked [must] have to ship. Those marked [should] are expected. Those marked [could] can wait.

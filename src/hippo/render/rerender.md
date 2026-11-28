@@ -1,0 +1,1 @@
+A reviewer compared your previous draft with the skeleton and found the problems listed under feedback. Write the full specification again, in the same style, with every problem fixed. Change nothing else.

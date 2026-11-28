@@ -1,0 +1,6 @@
+name: example_spec
+description: "Model-Spec style: behavior rules, each with an input and good and bad outputs."
+uses_llm: true
+includes_interface: false
+includes_examples: true
+target_length: long

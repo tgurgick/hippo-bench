@@ -1,0 +1,70 @@
+{% set behavior = facts | selectattr('category', 'in', ['functional', 'ux', 'data']) | list %}
+{% set failures = facts | selectattr('category', 'in', ['error_handling', 'edge_case']) | list %}
+{% set limits = facts | selectattr('category', 'in', ['nfr', 'constraint']) | list %}
+{% set surface = facts | selectattr('category', 'equalto', 'interface') | list %}
+{% set examples = facts | selectattr('example') | list %}
+# Press release, FAQ and evals
+
+## Press release
+
+### {{ goals[0].statement }}
+
+{% for g in goals %}
+{{ g.statement }} {{ g.rationale }}
+
+{% endfor %}
+## FAQ
+
+### What can I count on?
+
+{% for g in goals %}
+- {{ g.statement }} Measured by: {{ g.success_metric }}
+{% endfor %}
+
+{% if behavior %}
+### What does it do?
+
+{% for f in behavior %}
+- [{{ f.priority }}] {{ f.statement }}
+{% endfor %}
+
+{% endif %}
+{% if failures %}
+### What happens when something goes wrong?
+
+{% for f in failures %}
+- [{{ f.priority }}] {{ f.statement }}
+{% endfor %}
+
+{% endif %}
+{% if limits %}
+### What constraints do we have to respect?
+
+{% for f in limits %}
+- [{{ f.priority }}] {{ f.statement }}
+{% endfor %}
+
+{% endif %}
+{% if surface or interface %}
+## Interface
+
+{% for f in surface %}
+- [{{ f.priority }}] {{ f.statement }}
+{% endfor %}
+{% if interface %}
+
+{{ interface }}
+{% endif %}
+
+{% endif %}
+## Appendix: evals
+
+{% if examples %}
+| Input | Expected | Checks |
+|---|---|---|
+{% for f in examples %}
+| `{{ f.example.input | cell }}` | `{{ f.example.expected | cell }}` | {{ f.statement | cell }} |
+{% endfor %}
+{% else %}
+None recorded.
+{% endif %}

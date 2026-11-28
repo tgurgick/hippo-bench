@@ -1,0 +1,43 @@
+{% set behavior = facts | selectattr('category', 'in', ['functional', 'ux', 'data']) | list %}
+{% set failures = facts | selectattr('category', 'in', ['error_handling', 'edge_case']) | list %}
+{% set limits = facts | selectattr('category', 'in', ['nfr', 'constraint']) | list %}
+{% set surface = facts | selectattr('category', 'equalto', 'interface') | list %}
+# Pitch
+
+## Problem
+
+{% for g in goals %}
+- {{ g.rationale }} So: **{{ g.statement }}**
+{% endfor %}
+
+## Appetite
+
+The must-haves below are the fixed scope. The should-haves are in if they fit. The could-haves are the first to cut. Done means:
+
+{% for g in goals %}
+- {{ g.success_metric }}
+{% endfor %}
+
+## Solution
+
+{% for f in behavior + surface + limits %}
+- [{{ f.priority }}] {{ f.statement }}
+{% endfor %}
+
+{% if interface %}
+### Surface
+
+{{ interface | demote }}
+
+{% endif %}
+## Rabbit holes
+
+{% for f in failures %}
+- [{{ f.priority }}] {{ f.statement }}
+{% else %}
+None identified.
+{% endfor %}
+
+## No-gos
+
+None recorded.

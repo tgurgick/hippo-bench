@@ -1,0 +1,72 @@
+{% set behavior = facts | selectattr('category', 'in', ['functional', 'ux', 'data']) | list %}
+{% set failures = facts | selectattr('category', 'in', ['error_handling', 'edge_case']) | list %}
+{% set limits = facts | selectattr('category', 'in', ['nfr', 'constraint']) | list %}
+{% set surface = facts | selectattr('category', 'equalto', 'interface') | list %}
+{% set examples = facts | selectattr('example') | list %}
+# AI Product Requirements Document
+
+## 1. Discovery
+
+### Problem and intent
+
+{% for g in goals %}
+- **{{ g.statement }}** {{ g.rationale }}
+{% endfor %}
+
+### Success measures
+
+{% for g in goals %}
+- {{ g.success_metric }}
+{% endfor %}
+
+## 2. Design
+
+{% if behavior %}
+### Core behavior
+
+{% for f in behavior %}
+- [{{ f.priority }}] {{ f.statement }}
+{% endfor %}
+
+{% endif %}
+{% if surface %}
+### Surface
+
+{% for f in surface %}
+- [{{ f.priority }}] {{ f.statement }}
+{% endfor %}
+
+{% endif %}
+{% if interface %}
+### Interface contract
+
+{{ interface | demote }}
+
+{% endif %}
+## 3. Failure modes
+
+{% for f in failures %}
+- [{{ f.priority }}] {{ f.statement }}
+{% else %}
+None recorded.
+{% endfor %}
+
+## 4. Guardrails
+
+{% for f in limits %}
+- [{{ f.priority }}] {{ f.statement }}
+{% else %}
+None recorded.
+{% endfor %}
+
+## 5. Evals
+
+{% if examples %}
+| Input | Expected | Checks |
+|---|---|---|
+{% for f in examples %}
+| `{{ f.example.input | cell }}` | `{{ f.example.expected | cell }}` | {{ f.statement | cell }} |
+{% endfor %}
+{% else %}
+None recorded.
+{% endif %}

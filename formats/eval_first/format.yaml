@@ -1,0 +1,6 @@
+name: eval_first
+description: "Evals-as-PRD: a short intent statement plus a table of eval cases."
+uses_llm: true
+includes_interface: false
+includes_examples: true
+target_length: short

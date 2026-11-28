@@ -1,0 +1,20 @@
+# Specification
+
+## Goals
+
+{% for g in goals %}
+- {{ g.statement }}
+{% endfor %}
+
+## Requirements
+
+{% for f in facts %}
+- [{{ f.priority }}] {{ f.statement }}{% if f.example %} Example: `{{ f.example.input }}` gives `{{ f.example.expected }}`.{% endif %}
+
+{% endfor %}
+{% if interface %}
+
+## Interface
+
+{{ interface }}
+{% endif %}

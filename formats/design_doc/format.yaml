@@ -1,0 +1,6 @@
+name: design_doc
+description: "Google-style design doc: context, goals and non-goals, design, alternatives."
+uses_llm: true
+includes_interface: true
+includes_examples: false
+target_length: long
