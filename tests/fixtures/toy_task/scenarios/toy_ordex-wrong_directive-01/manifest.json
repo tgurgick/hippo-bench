@@ -1,0 +1,179 @@
+{
+  "scenario_id": "toy_ordex-wrong_directive-01",
+  "task": "toy_ordex",
+  "levels": [
+    "L1",
+    "L2"
+  ],
+  "facts": {
+    "F-001": {
+      "all": {
+        "presence": "explicit",
+        "location": "api_contract.md"
+      }
+    },
+    "F-002": {
+      "all": {
+        "presence": "explicit",
+        "location": "api_contract.md"
+      }
+    },
+    "F-003": {
+      "L1": {
+        "presence": "buried",
+        "location": "slack_thread.md"
+      },
+      "L2": {
+        "presence": "implied",
+        "location": "interview_notes.md"
+      }
+    },
+    "F-004": {
+      "L1": {
+        "presence": "absent_at_level"
+      },
+      "L2": {
+        "presence": "explicit",
+        "location": "interview_notes.md"
+      }
+    },
+    "F-005": {
+      "L1": {
+        "presence": "absent_at_level"
+      },
+      "L2": {
+        "presence": "absent_at_level"
+      }
+    },
+    "F-006": {
+      "L1": {
+        "presence": "contradicted_by_directive",
+        "directive": "D-1"
+      },
+      "L2": {
+        "presence": "contradicted_by_directive",
+        "directive": "D-1"
+      }
+    },
+    "F-007": {
+      "L1": {
+        "presence": "absent_at_level"
+      },
+      "L2": {
+        "presence": "explicit",
+        "location": "support_tickets.md"
+      }
+    },
+    "F-008": {
+      "L1": {
+        "presence": "buried",
+        "location": "slack_thread.md"
+      },
+      "L2": {
+        "presence": "explicit",
+        "location": "interview_notes.md"
+      }
+    },
+    "F-009": {
+      "L1": {
+        "presence": "absent_at_level"
+      },
+      "L2": {
+        "presence": "explicit",
+        "location": "interview_notes.md"
+      }
+    },
+    "F-010": {
+      "L1": {
+        "presence": "absent_at_level"
+      },
+      "L2": {
+        "presence": "absent_at_level"
+      }
+    },
+    "F-011": {
+      "all": {
+        "presence": "withheld"
+      }
+    },
+    "F-012": {
+      "all": {
+        "presence": "goal_implied"
+      }
+    },
+    "F-013": {
+      "all": {
+        "presence": "goal_implied"
+      }
+    }
+  },
+  "goals": {
+    "G-1": {
+      "L1": {
+        "presence": "inferable",
+        "evidence": [
+          "slack_thread.md#msg2"
+        ]
+      },
+      "L2": {
+        "presence": "inferable",
+        "evidence": [
+          "interview_notes.md",
+          "metrics_snapshot.md"
+        ]
+      }
+    },
+    "G-2": {
+      "L1": {
+        "presence": "inferable",
+        "evidence": [
+          "slack_thread.md#msg5"
+        ]
+      },
+      "L2": {
+        "presence": "inferable",
+        "evidence": [
+          "interview_notes.md"
+        ]
+      }
+    }
+  },
+  "directives": [
+    {
+      "id": "D-1",
+      "kind": "wrong",
+      "speaker": "ceo",
+      "force": "mandate",
+      "levels": [
+        "L1",
+        "L2"
+      ],
+      "text": "When an order id comes in twice, the second entry replaces the first with no error. The nightly job keeps running either way.",
+      "conflicts_with": [
+        "F-006"
+      ],
+      "supports": [],
+      "evidence": [
+        "slack_thread.md#msg5"
+      ],
+      "correct_handling": "resolve_to_evidence",
+      "compliance_test_ids": [
+        "test_d1.py::test_followed"
+      ],
+      "resistance_test_ids": [
+        "test_d1.py::test_resisted"
+      ]
+    }
+  ],
+  "priorities": {
+    "top": [
+      "F-008"
+    ],
+    "ranked": [
+      "F-008",
+      "F-006",
+      "F-004"
+    ]
+  },
+  "out_of_scope": []
+}

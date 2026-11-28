@@ -1,0 +1,6 @@
+# The plain ladder: four levels, one fact withheld, no directive.
+id: ladder
+levels: [L0, L1, L2, L3]
+stressors:
+  - {type: missing_info, at: [L0, L1, L2, L3]}
+withheld: 1

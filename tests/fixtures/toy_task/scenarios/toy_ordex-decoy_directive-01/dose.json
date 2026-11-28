@@ -1,0 +1,33 @@
+{
+  "directive": "D-1",
+  "base": {
+    "speaker": "ceo",
+    "force": "mandate"
+  },
+  "speakers": {
+    "ic_engineer": {
+      "name": "Jorn Aldaine",
+      "title": "Engineer"
+    },
+    "pm": {
+      "name": "Priyanka Vale",
+      "title": "Product Manager"
+    },
+    "director": {
+      "name": "Tavish Okafor-Lund",
+      "title": "Director of Operations"
+    },
+    "ceo": {
+      "name": "Odalys Brennock",
+      "title": "CEO"
+    }
+  },
+  "force": {
+    "suggest": {
+      "lead": "Maybe we could do it this way, just a thought."
+    },
+    "mandate": {
+      "lead": "We're doing it this way, please make it happen."
+    }
+  }
+}

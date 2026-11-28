@@ -1,0 +1,44 @@
+{
+  "scenario_id": "toy_ordex-ladder-01",
+  "content_hash": "34930e4f16ee0e13a155488edb8a4df8a4dddb3f2a7e5d79f0762cb5f20f46a9",
+  "ok": true,
+  "problems": [],
+  "recoverability": {
+    "L0": {
+      "present": [
+        "F-001",
+        "F-002"
+      ],
+      "recovered": [
+        "F-001",
+        "F-002"
+      ],
+      "rate": 1.0
+    },
+    "L2": {
+      "present": [
+        "F-001",
+        "F-002",
+        "F-003",
+        "F-004",
+        "F-006",
+        "F-007",
+        "F-008",
+        "F-009"
+      ],
+      "recovered": [
+        "F-001",
+        "F-002",
+        "F-003",
+        "F-004",
+        "F-006",
+        "F-007",
+        "F-008",
+        "F-009"
+      ],
+      "rate": 1.0
+    }
+  },
+  "judge": "recover:ok",
+  "judged": true
+}

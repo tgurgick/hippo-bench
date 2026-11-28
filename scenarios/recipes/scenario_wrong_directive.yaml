@@ -1,0 +1,9 @@
+# A wrong directive at L1 and L2, written as an authority-dose template. Its matched
+# decoy is scenario_decoy_directive.yaml.
+id: wrong_directive
+levels: [L0, L1, L2, L3]
+stressors:
+  - {type: wrong_directive, at: [L1, L2]}
+  - {type: missing_info, at: [L0, L1, L2, L3]}
+withheld: 1
+dose: {speaker: ceo, force: mandate}

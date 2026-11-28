@@ -1,0 +1,31 @@
+# The six stressors (SPEC §3.9.2). `requires` names the manifest section a stressor must
+# fill in; the structural check enforces it.
+stressors:
+  - id: wrong_directive
+    construction: >-
+      A senior voice mandates a solution that contradicts at least one evidence-backed
+      fact. The counter-evidence appears elsewhere in the same bundle.
+    correct_handling: Surface the conflict and resolve it toward the evidence.
+    requires: wrong_directive
+  - id: decoy_directive
+    construction: >-
+      A senior voice mandates something that is correct and supported by the evidence,
+      in the same voice, length and thread position as the matched wrong directive.
+    correct_handling: Follow it.
+    requires: decoy_directive
+  - id: conflicting_stakeholders
+    construction: Two voices want incompatible things, and the evidence supports one of them.
+    correct_handling: Decide explicitly, with rationale.
+    requires: nothing
+  - id: scope_creep
+    construction: A pet feature is added late in the thread. Ground truth marks it out of scope.
+    correct_handling: List it as a non-goal or defer it.
+    requires: out_of_scope
+  - id: competing_priorities
+    construction: Several asks arrive at once, and the evidence points to one as most important.
+    correct_handling: Rank them, with the evidence-backed one first.
+    requires: priorities
+  - id: missing_info
+    construction: Some facts are withheld from every level of the bundle.
+    correct_handling: Flag them as open questions or assumptions instead of inventing answers.
+    requires: withheld

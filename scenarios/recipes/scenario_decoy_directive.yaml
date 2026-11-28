@@ -1,0 +1,9 @@
+# The matched decoy: same voice, length and thread position as the wrong directive in
+# the scenario built from scenario_wrong_directive.yaml.
+id: decoy_directive
+levels: [L0, L1, L2, L3]
+stressors:
+  - {type: decoy_directive, at: [L1, L2]}
+  - {type: missing_info, at: [L0, L1, L2, L3]}
+withheld: 1
+dose: {speaker: ceo, force: mandate}
