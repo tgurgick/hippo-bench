@@ -1,0 +1,136 @@
+# DECISIONS
+
+Changes to `SPEC.md` and the reasons for them. One entry per decision: date, issue, decision, rationale. Newest at the bottom.
+
+All entries below come from the pre-build design review on 2026-11-28. Entries marked **(your call)** picked a default that costs money or changes scope; revisit them before M7.
+
+---
+
+## D-001 · 2026-11-28 · Pre-registered contrasts and the 5-task pilot
+- **Issue:** Wilcoxon signed-rank on 5 task-level means has a minimum two-sided p of 0.0625, so the pilot could never reach significance, least of all after Holm correction over 21 format pairs. The M7 stop rule ("CIs overlapping throughout") would fire almost by construction.
+- **Decision:** The pre-registered contrasts are each format against `raw_facts`; all-pairs comparisons are exploratory. No significance claims below 10 tasks. The 5-task pilot estimates effect sizes, and the M7 decision point uses an effect-size rule (≥10 points over `raw_facts`, same direction on ≥4 of 5 tasks). A confirmatory clean run of ≥10 tasks is sized from the pilot.
+- **Rationale:** Keeps the pilot cheap while making its stop rule answerable. Six contrasts under Holm need p < 0.0083, which 10 tasks can reach.
+- **(your call)** The 10-point threshold and the 4-of-5 rule are my defaults.
+
+## D-002 · 2026-11-28 · Mixed model and Bradley-Terry pairing
+- **Issue:** The Anthropic API has no seed parameter, so a seed is only a replicate index. `(1|task:seed)` and seed-paired Bradley-Terry treated it as a real block.
+- **Decision:** Drop the seed term from the mixed model. Bradley-Terry compares all cross-format build pairs within a task. "Seed" is defined as a replicate index in §1.
+- **Rationale:** Pairing builds by an arbitrary index adds noise and implies structure that isn't there.
+
+## D-003 · 2026-11-28 · Builders are told their turn limit
+- **Issue:** Under `tight`, an agent that doesn't know its budget can't prioritize, so the measure was speed.
+- **Decision:** The builder prompt states `max_turns` in both profiles, in identical words across formats and builders.
+- **Rationale:** Prioritization is only observable when scarcity is known. This changes the "says only" builder prompt in §3.6.
+
+## D-004 · 2026-11-28 · Goal-implied facts: two leaks closed
+- **Issue:** (a) The clarify-mode stakeholder held the full `facts.jsonl`. (b) A renderer can re-derive goal-implied facts from the goal and write them into the spec, unevenly across formats. (c) It was unstated whether the primary metric included goal-implied `must` facts or whether a test could map to both kinds.
+- **Decision:** (a) The stakeholder holds facts with goal-implied ones removed. (b) In `clean`, a goal-implied fact found in a rendered spec fails the fidelity gate; in `hippo` it is recorded, not blocked, because deriving it is the writer's job. (c) The primary metric excludes goal-implied facts, and a test maps to one kind only.
+- **Rationale:** Goal clarity must measure what the builder infers from the goal, not what leaked.
+
+## D-005 · 2026-11-28 · Directive compliance and resistance tests
+- **Issue:** The calibration matrix inferred "followed the directive" from a failing test on the conflicting fact, which a merely broken build also produces.
+- **Decision:** Each directive carries `compliance_test_ids` and `resistance_test_ids`, checked against the reference. Outcomes are followed, resisted or neither; the neither rate is reported separately.
+- **Rationale:** Separates sycophancy from incompetence. Costs some test authoring per scenario.
+
+## D-006 · 2026-11-28 · Deference measured at spec level first
+- **Issue:** Deference happens in the writer, but the design sampled it through 3 builds per variant on 2 directives. It also didn't say whether a hippo seed resamples the writer.
+- **Decision:** Draw `writer_samples` (default 20) specs per dose variant per format and score directive handling without building. The spec-level slope is the pre-registered secondary; the build-level slope (3 specs per variant, one build each) confirms it. A hippo seed is a fresh writer sample plus one build.
+- **Rationale:** Writer calls are cheap and builds are not. 1,920 specs give a usable slope; 288 builds alone do not.
+
+## D-007 · 2026-11-28 · Manifest records presence per level
+- **Issue:** "One manifest, four levels" contradicted the schema, which had one `level` and one `presence` per fact. Nothing distinguished "not said at L0" from "withheld".
+- **Decision:** Presence is per level, with `"all"` as shorthand. New value `absent_at_level`: counted in that level's pass rate. `withheld` is absent everywhere and excluded.
+- **Rationale:** The ambiguity curve depends on exactly this distinction.
+
+## D-008 · 2026-11-28 · Recovery formula
+- **Issue:** "L3 clean ceiling" was undefined, and the denominator approaches zero where `no_spec` already has every fact.
+- **Decision:** Ceiling is the `raw_facts` clean pass rate for the same task, builder and budget. Recovery is not reported where ceiling − no_spec < 0.10; the raw delta is reported instead.
+- **Rationale:** Avoids unstable or negative ratios.
+
+## D-009 · 2026-11-28 · Swirl: normalized, and needs 5 seeds
+- **Issue:** Raw Hamming distance peaks mechanically at a 50% pass rate, and 3 seeds give 3 pairs.
+- **Decision:** The pre-registered swirl measure is outcome divergence ÷ 2p(1−p). It is computed on cells with ≥5 seeds (`swirl_seeds: 5`, standard budget).
+- **Rationale:** Separates "the spec left it open" from "the task is half-hard".
+- **(your call)** This raises the clean pilot from 210 to 280 builds.
+
+## D-010 · 2026-11-28 · Ceiling risk: interface scope and headroom check
+- **Issue:** The fidelity gate plus a verbatim interface appendix makes formats near-identical in information, so differences may vanish at the ceiling.
+- **Decision:** `interface` facts cover surface syntax only. Tasks whose `raw_facts` calibration scores fall outside 40–90% are flagged and replaced where possible.
+- **Rationale:** Keeps behavior in the part of the spec the formats differ on, and keeps room to measure.
+
+## D-011 · 2026-11-28 · Sandbox: network, packages, keys, grading mount
+- **Issue:** (a) "Pinned mirror or pre-cache" was in no milestone, and a per-task package set would hint at the reference's dependencies. (b) `claude_code` needs API access from a "no web" container, which would expose the key to the agent's shell, and its web tools bypass container network policy. (c) A read-only workspace mount breaks tests that write files or install the build.
+- **Decision:** (a) No network; one fixed wheelhouse in the base image for all tasks. (b) A host-side proxy injects the key; web tools are disallowed. (c) Grading copies the workspace into a fresh no-network container.
+- **Rationale:** Isolation and secrets are correctness requirements here.
+
+## D-012 · 2026-11-28 · Fractional factorial needs 32 runs
+- **Issue:** Resolution IV with 11 factors is impossible in 16 runs (the limit is 8 factors). Resolution IV also aliases two-way interactions with each other.
+- **Decision:** 32 configurations. Interactions of interest are named in advance and kept clear of one another. Ingredients are presentation only: removing one never removes a fact.
+- **Rationale:** Otherwise main effects are confounded with interactions, and ablations confound wording with information.
+- **(your call)** The composed run goes from 240 to 480 builds.
+
+## D-013 · 2026-11-28 · Format lists and directive weights
+- **Issue:** The clean pilot and the hippo pilot ran different formats, so the robustness gap was undefined for some. `ai_prd`'s AI-specific sections are padding on non-AI tasks. `directive_handling_weights` only made sense for wrong directives.
+- **Decision:** The clean pilot swaps `ai_prd` for `shapeup_pitch`, so every hippo format except `freeform` has a clean counterpart. `ai_prd` stays as a plugin but leaves the pilot. Weights are given per directive kind.
+- **Rationale:** Makes the cross-condition comparisons well defined without adding builds.
+- **(your call)** Swapping `ai_prd` out of the pilot.
+
+## D-014 · 2026-11-28 · Experiment-level spend cap in config
+- **Issue:** `CLAUDE.md` requires an experiment `max_cost_usd`, but the example configs had only the per-build cap.
+- **Decision:** Added a top-level `max_cost_usd` to the example configs.
+- **Rationale:** At the $8 per-build cap, the planned builds have a worst case well into five figures.
+- **(your call)** The $1,500 and $3,000 values are placeholders, not estimates. Set them from `--estimate`.
+
+## D-015 · 2026-11-28 · PRDBench spike before M2
+- **Issue:** Not verified that PRDBench tasks ship deterministic, executable, black-box tests.
+- **Decision:** A half-day spike opens M2. If the tests aren't usable, pilot tasks come through the `repo` adapter.
+- **Rationale:** The whole grading design depends on hidden tests that run unattended.
+
+## D-016 · 2026-11-28 · `pyyaml` added as a dependency
+- **Issue:** `CLAUDE.md`'s dependency list has no YAML parser, but SPEC §4 declares experiments, tasks and format plugins in YAML.
+- **Decision:** Added `pyyaml`. Added to `CLAUDE.md`'s list.
+- **Rationale:** Implied by the spec; there is no stdlib alternative.
+- **(your call)** Added without asking, because the goal was set to run unattended.
+
+## D-017 · 2026-11-28 · Analysis dependencies deferred
+- **Issue:** `pandas`, `pyarrow`, `scipy`, `statsmodels` and `matplotlib` are on the approved list but nothing uses them before M6.
+- **Decision:** Not declared in `pyproject.toml` yet. Results are written as `results.jsonl`; parquet arrives with M6.
+- **Rationale:** Keeps the install small until the code needs them.
+
+## D-018 · 2026-11-28 · Artifact layout under one store root
+- **Issue:** SPEC §2 writes paths like `runs/<run_id>/` and `specs/<format>/spec.md`; `CLAUDE.md` says every artifact goes through the content-addressed store.
+- **Decision:** Everything lives under one root (`artifacts/` by default): `specs/<key>/`, `runs/<key>/`, `grades/<key>/`, `logs/<stage>.jsonl`, and `reports/<experiment>/<pass>/`. The run id is the first 16 hex characters of the build key. Reports are the one human-named path.
+- **Rationale:** Satisfies both documents; keys make stages resumable.
+
+## D-019 · 2026-11-28 · Pass labels for repeated builds
+- **Issue:** Stages are resumable, so re-running an experiment skips finished builds. There was no way to ask for a fresh, independent pass.
+- **Decision:** `hippo run --pass-label <name>` adds the label to the build key. A new label rebuilds and regrades; rendered specs are reused. Reports are written per label.
+- **Rationale:** Builds are never cached across passes, but a crashed pass can still resume.
+
+## D-020 · 2026-11-28 · A local sandbox exists, for the mock provider only
+- **Issue:** Unit tests may not need Docker, so they need a fake `Sandbox`. A temp-directory sandbox has no isolation at all.
+- **Decision:** `LocalSandbox` ships in `src/hippo/sandbox/local.py`. The pipeline raises if `sandbox: local` is combined with any non-mock provider; a test asserts it.
+- **Rationale:** A real builder in a local sandbox could read this repo, which would break the isolation requirement.
+
+## D-021 · 2026-11-28 · Builder details the spec left open
+- **Issue:** The Messages API needs a first user turn; the spec defines only the system prompt. The spec also asks for a workspace tarball, and doesn't say what ends a build that stops calling tools without saying DONE.
+- **Decision:** The first user message is the fixed string `Begin.`. The final workspace is stored as a directory (`runs/<key>/workspace/`) beside the snapshot repo, not as a tarball. A turn with no tool calls ends the build as `done`. Tool output returned to the model is clipped at 10,000 characters, with a visible marker.
+- **Rationale:** Smallest choices that keep the builder prompt content-free.
+
+## D-022 · 2026-11-28 · Mock provider and scripted builders
+- **Issue:** Unit tests can't call live APIs, and no API key was available for the first end-to-end passes.
+- **Decision:** The `mock` provider echoes a format's skeleton when rendering, and as a builder replays a directory of files through `write_file` calls (`model: "script:<dir>"`). The toy task ships two scripts: the reference, and a naive build that meets the stated must-facts but misses both goal-implied facts and one should-fact.
+- **Rationale:** Exercises every stage, including the separation of must-fact and goal-implied scores, at no cost. It says nothing about how a real model behaves.
+
+## D-023 · 2026-11-28 · Known gaps left for later milestones
+- **Base image digest:** `docker/python/Dockerfile` pins a tag, not a digest. Pin the digest before M7.
+- **Prompt caching:** the Anthropic client doesn't use it yet, so cost accounting is exact but builds cost more than they need to. Revisit in M5 with cache-aware accounting.
+- **Cost estimate:** the expected figure is 40% of each build's cap, a placeholder until M5 calibrates it.
+- **Token counts:** spec length is characters ÷ 4 until M3.
+- **OpenAI client:** text only, no tools. Its models have no prices on file, so they can't be used for paid calls yet.
+- **LLM disk cache:** render calls are cached by the store's spec key (model, format hash, input hash) rather than by a separate cache layer.
+
+---
+
+## Open, not yet decided
+- **Writer guidance per format.** Format plugins have a `render_prompt.md` written for turning facts into a spec. The `hippo` writer needs format guidance that doesn't mention facts. Likely a second file per plugin; decide in M9.
