@@ -8,6 +8,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
+from hippo.budgets import row_cost
 from hippo.config import dump_config
 from hippo.pipeline.context import RunContext
 from hippo.tasks import Task
@@ -38,9 +39,13 @@ def _git_sha() -> str:
 
 def summarize(rows: list[Row]) -> list[Row]:
     """Per task x format x builder model x budget profile. Each measure keeps its own
-    column and the two budget profiles their own rows; nothing is combined."""
+    column and the two budget profiles their own rows; nothing is combined. Rows of
+    specs that were scored and never built are not builds and are left out. The cost is
+    the build plus its change-request phase, as the estimate counts it."""
     groups: dict[tuple[str, str, str, str, str], list[Row]] = {}
     for r in rows:
+        if "tests" not in r:
+            continue
         profile = r.get("budget_profile") or "standard"
         key = (r["task"], r["format"], r["builder"], r["model"], profile)
         groups.setdefault(key, []).append(r)
@@ -63,7 +68,7 @@ def summarize(rows: list[Row]) -> list[Row]:
                 "should_pass_rate": mean([r["facts"]["should"]["pass_rate"] for r in rs]),
                 "goal_implied_pass_rate": mean([r["goal_implied"]["pass_rate"] for r in rs]),
                 "mean_turns": mean([float(r["usage"]["turns"]) for r in rs]),
-                "cost_usd": round(sum(r["usage"]["cost_usd"] for r in rs), 4),
+                "cost_usd": round(sum(row_cost(r) for r in rs), 4),
             }
         )
     return out
@@ -84,29 +89,45 @@ def write_report(
     rows: list[Row],
     *,
     planned: int,
+    missing: list[str],
     tasks: Mapping[str, Task],
     spec_texts: Mapping[tuple[str, str], str],
 ) -> Path:
     """Write ``results.jsonl``, the resolved config, the summary and the full analysis
     report into the pass's report directory. The analysis is skipped when no build
-    finished, since it has nothing to analyse."""
+    finished, since it has nothing to analyse.
+
+    ``missing`` names every planned cell that has no row (the cap left it out, or it
+    failed). The summary lists them: skips follow matrix order, so the formats at the
+    end of the matrix lose more cells than the ones at the start.
+    """
     cfg, ledger = ctx.cfg, ctx.ledger
     out = ctx.store.named_dir("reports", cfg.name, ctx.pass_label)
     summary = summarize(rows)
+    built = [r for r in rows if "tests" in r]
+    gaps = ""
+    if missing:
+        gaps = (
+            f"\n## Missing cells ({len(missing)})\n\n"
+            "These planned cells have no row. Comparisons between formats are unbalanced "
+            "where one format is missing more cells than another.\n\n"
+            + "".join(f"- {label}\n" for label in missing)
+        )
     (out / "results.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
     (out / "summary.json").write_text(json.dumps(summary, indent=2))
     (out / "resolved_config.yaml").write_text(dump_config(cfg))
     (out / "summary.md").write_text(
         f"# {cfg.name} ({ctx.pass_label})\n\n"
-        f"git: {_git_sha()}  |  builds: {len(rows)} of {planned} planned  |  "
+        f"git: {_git_sha()}  |  builds: {len(built)} of {planned} planned  |  "
         f"spent this run: ${ledger.spent_usd - ledger.carried_usd:.4f}  |  "
         f"spent on this pass so far: ${ledger.spent_usd:.4f} of ${ledger.cap_usd:.2f}\n\n"
         "Must-fact, should-fact and goal-implied rates are separate measures, and the "
         "standard and tight budgets are separate rows. Nothing here is combined.\n\n"
         + summary_table(summary)
         + "\n"
+        + gaps
     )
-    if rows:
+    if built:
         from hippo.analyze.report import build_report
 
         build_report(

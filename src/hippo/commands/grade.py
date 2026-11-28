@@ -13,9 +13,10 @@ from typing import Any
 
 import typer
 
-from hippo.config import ModelRef, load_config
+from hippo.config import load_config
 from hippo.grade import drift, rubric
 from hippo.grade.churn import compute_churn
+from hippo.grade.drift import judge_bound_usd, judge_worst_case_usd
 from hippo.grade.hygiene import check_hygiene
 from hippo.grade.trajectory import grade_trajectory
 from hippo.llm.base import LLMClient, get_client
@@ -26,33 +27,7 @@ from hippo.tasks import Task, resolve_task
 
 STAGE = "grade_extras"
 EXTRAS = "extras.json"
-# The drift prompt also lists the surface the rule found, which is only known after the
-# sandbox run; the estimate allows this many characters for it.
-SURFACE_ALLOWANCE_CHARS = 4_000
-
-
-def judge_bound_usd(task: Task, digest: str, judge: ModelRef | None) -> float:
-    """Upper bound for the two judge calls (rubric and drift) on a build with this code
-    digest. ``"x" * rubric.MAX_DIGEST_CHARS`` stands in for a build not made yet."""
-    if judge is None:
-        return 0.0
-    total = rubric.worst_case_usd(
-        judge.provider,
-        judge.model,
-        len(drift.PROMPT)
-        + len(drift.drift_prompt(task.interface, [], digest))
-        + SURFACE_ALLOWANCE_CHARS,
-    )
-    facts = rubric.rubric_facts(task)
-    if facts:
-        prompt_chars = len(rubric.PROMPT) + len(rubric.rubric_prompt(facts, digest))
-        total += rubric.worst_case_usd(judge.provider, judge.model, prompt_chars)
-    return total
-
-
-def judge_worst_case_usd(task: Task, workspace_dir: Path, judge: ModelRef | None) -> float:
-    """Upper bound for the two judge calls (rubric and drift) on one build."""
-    return judge_bound_usd(task, rubric.code_digest(workspace_dir), judge)
+__all__ = ["command", "judge_bound_usd", "judge_worst_case_usd"]
 
 
 def grade_extras(

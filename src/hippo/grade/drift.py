@@ -17,8 +17,10 @@ import re
 from pathlib import Path
 from typing import Any
 
+from hippo.config import ModelRef
 from hippo.grade.hygiene import entrypoints, run_entrypoint, started
-from hippo.grade.rubric import ask_json, code_digest
+from hippo.grade.rubric import PROMPT as RUBRIC_PROMPT
+from hippo.grade.rubric import ask_json, code_digest, rubric_facts, rubric_prompt, worst_case_usd
 from hippo.grade.schema import DriftRow
 from hippo.llm.base import LLMClient, Usage
 from hippo.sandbox.base import Sandbox
@@ -196,3 +198,30 @@ def detect_drift(
         judge_error=judge_error,
     )
     return row, usage
+
+
+# The drift prompt also lists the surface the rule found, which is only known after the
+# sandbox run; the estimate allows this many characters for it.
+SURFACE_ALLOWANCE_CHARS = 4_000
+
+
+def judge_bound_usd(task: Task, digest: str, judge: ModelRef | None) -> float:
+    """Upper bound for the two judge calls (rubric and drift) on a build with this code
+    digest. ``"x" * rubric.MAX_DIGEST_CHARS`` stands in for a build not made yet."""
+    if judge is None:
+        return 0.0
+    total = worst_case_usd(
+        judge.provider,
+        judge.model,
+        len(PROMPT) + len(drift_prompt(task.interface, [], digest)) + SURFACE_ALLOWANCE_CHARS,
+    )
+    facts = rubric_facts(task)
+    if facts:
+        prompt_chars = len(RUBRIC_PROMPT) + len(rubric_prompt(facts, digest))
+        total += worst_case_usd(judge.provider, judge.model, prompt_chars)
+    return total
+
+
+def judge_worst_case_usd(task: Task, workspace_dir: Path, judge: ModelRef | None) -> float:
+    """Upper bound for the two judge calls (rubric and drift) on one build."""
+    return judge_bound_usd(task, code_digest(workspace_dir), judge)

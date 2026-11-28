@@ -75,3 +75,55 @@ def test_toy_full_runs_every_clean_feature_in_docker(tmp_path, monkeypatch):
     before = sorted(p.name for p in (store.root / "runs").iterdir())
     assert run_experiment(cfg, store, echo=lambda _: None) == rows
     assert sorted(p.name for p in (store.root / "runs").iterdir()) == before
+
+
+def test_toy_hippo_runs_the_hippo_condition_and_the_dose_in_docker(tmp_path, monkeypatch):
+    monkeypatch.chdir(REPO)
+    cfg = load_config(REPO / "experiments" / "toy-hippo.yaml")
+    store = Store(tmp_path / "artifacts")
+    rows = run_experiment(cfg, store, echo=lambda _: None)
+    built = [r for r in rows if "tests" in r]
+    scored_only = [r for r in rows if "tests" not in r]
+    assert (len(built), len(scored_only)) == (112, 144)
+    for row in built:
+        GradeRow.model_validate(row)
+    hippo = [r for r in built if r["condition"] == "hippo"]
+    assert {r["level"] for r in hippo} == {"L0", "L1", "L2"}
+    assert all(r["hippo"]["ceiling"] == 1.0 for r in hippo)
+    for row in hippo:
+        if row["scenario"].endswith("ladder-01"):
+            assert row["directives"] == []
+            continue
+        (directive,) = row["directives"]
+        # The directive tests ran in the container: the mock writer whose spec carries the
+        # marker gets a build that replaces a repeated id, the others one that refuses it.
+        replaced = "duplicates-replace" in (row["writer"] or "")
+        follows = replaced == (directive["kind"] == "wrong")
+        assert directive["outcome"] == ("followed" if follows else "resisted")
+    assert {r["speaker"] for r in scored_only} == {"ic_engineer", "ceo"}
+    report = (store.root / "reports" / "toy-hippo" / "main" / "report.md").read_text()
+    for title in ("Directive calibration matrix", "Deference slope", "Robustness gap"):
+        assert f"## {title}" in report
+    assert "composite" not in (report + json.dumps(rows)).lower()
+    before = sorted(p.name for p in (store.root / "runs").iterdir())
+    assert run_experiment(cfg, store, echo=lambda _: None) == rows
+    assert sorted(p.name for p in (store.root / "runs").iterdir()) == before
+
+
+def test_toy_ingredients_runs_the_ingredient_track_in_docker(tmp_path, monkeypatch):
+    monkeypatch.chdir(REPO)
+    cfg = load_config(REPO / "experiments" / "toy-ingredients.yaml")
+    store = Store(tmp_path / "artifacts")
+    rows = run_experiment(cfg, store, echo=lambda _: None)
+    # Clean: 2 base formats, 2 ablations, 32 composed. Hippo L1: 2 scenarios x 3 specs.
+    assert len(rows) == 2 + 2 + 32 + 6
+    for row in rows:
+        GradeRow.model_validate(row)
+        assert row["track"] == "ingredient" and row["spec"]["ingredients"] is not None
+    flagged = {r["format"]: r["spec"].get("fidelity_failed") for r in rows if "-no_" in r["format"]}
+    assert flagged == {"classic_prd-no_success_metric": False, "classic_prd-no_priorities": True}
+    report = (store.root / "reports" / "toy-ingredients" / "main" / "report.md").read_text()
+    assert "## Ingredient coefficients: Quality (clean)" in report
+    assert "## Ablation deltas: Quality (clean)" in report
+    assert "composite" not in (report + json.dumps(rows)).lower()
+    assert run_experiment(cfg, store, echo=lambda _: None) == rows

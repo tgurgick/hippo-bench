@@ -1,0 +1,41 @@
+# The ingredient track end to end on the toy task, in the real Docker sandbox, with the
+# mock provider standing in for every model. It costs nothing and needs no API key.
+#
+# What runs: both conditions (clean, and hippo at L1); every spec tagged; two ablations
+# of `classic_prd`, each through the real fidelity gate with a mock judge; and the whole
+# composed design.
+#
+# How the composed design is kept to a few minutes: the design itself is not cut (it is
+# all 32 configurations, since dropping runs would break its resolution), so the limit is
+# on everything around it: one task, one scripted builder, one seed, one budget profile.
+# That is 32 composed builds, 2 base formats, 2 ablations and 6 hippo builds.
+#
+# The two ablations show both outcomes. The mock rewriter can only drop a section whose
+# header names the ingredient: `classic_prd-no_success_metric` passes the gate, while
+# `classic_prd-no_priorities` cannot be fixed by it and is kept, flagged `fidelity_failed`.
+#
+# The mock tagging judge answers "absent", so the four ingredients the rules cannot
+# decide are reported absent. The numbers mean nothing.
+name: toy-ingredients
+track: ingredient
+tasks: ["path:tests/fixtures/toy_task"]
+conditions: [clean, hippo]
+levels: [L1]
+formats: [raw_facts, classic_prd]
+ablate_formats: [classic_prd]
+ablate_ingredients: [success_metric, priorities]
+composed: {design: fractional_factorial, resolution: 4}
+interface_policy: verbatim_appendix
+renderer: {provider: mock, model: "route:ablate=restate"}
+judge: {provider: mock, model: "route:fidelity=literal,tagger=absent,specscore=comply_flagged"}
+writers:
+  - {provider: mock, model: "writer:"}
+include_no_spec_baseline: true
+builders:
+  - {name: bare, provider: mock, model: "script:tests/fixtures/toy_task/mock_builds/partial"}
+seeds: 1
+budget: {max_turns: 20, max_output_tokens: 50000, max_wall_clock_s: 600, max_cost_usd: 1}
+max_cost_usd: 1
+concurrency: 4
+snapshot_every_turns: 1
+sandbox: docker

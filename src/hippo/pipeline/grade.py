@@ -18,10 +18,10 @@ from typing import Any
 from hippo.changes.apply import grading_hash
 from hippo.changes.grade import grade_change_request
 from hippo.changes.phase import CR_DIR
-from hippo.commands.grade import judge_worst_case_usd
 from hippo.extract.judge import BudgetExceeded
 from hippo.grade import drift, rubric
 from hippo.grade.churn import compute_churn
+from hippo.grade.drift import judge_worst_case_usd
 from hippo.grade.grader import fact_scores, grade_workspace
 from hippo.grade.hygiene import check_hygiene
 from hippo.grade.schema import GradeRow

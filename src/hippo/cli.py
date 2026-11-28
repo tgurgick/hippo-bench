@@ -10,13 +10,21 @@ from pathlib import Path
 import typer
 
 from hippo.config import load_config
+from hippo.degrade.dose import DoseIntegrityError
 from hippo.store import Store
 
 app = typer.Typer(help="HIPPO-Bench: which words in a spec move the build.", no_args_is_help=True)
 
 STORE_OPT = typer.Option(Path("artifacts"), "--store", help="Artifact store root.")
 # What a config or a store that is not ready raises before any work starts.
-CONFIG_ERRORS = (ValueError, KeyError, LookupError, FileNotFoundError, NotImplementedError)
+CONFIG_ERRORS = (
+    ValueError,
+    KeyError,
+    LookupError,
+    FileNotFoundError,
+    NotImplementedError,
+    DoseIntegrityError,
+)
 
 
 @app.command()
@@ -37,7 +45,7 @@ def run(
     cfg = load_config(config)
     s = Store(store)
     try:
-        est = estimate(cfg, s)
+        est = estimate(cfg, s, pass_label)
     except CONFIG_ERRORS as e:
         typer.echo(f"cannot estimate {cfg.name}: {e}")
         raise typer.Exit(code=1) from e

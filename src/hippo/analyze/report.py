@@ -60,21 +60,29 @@ class Report:
     files: list[Path]
 
 
+def _is_build(row: Row) -> bool:
+    """A row with no ``tests`` is a spec that was scored and never built."""
+    return "tests" in row
+
+
 def _field(row: Row, key: str) -> str:
     return row.get(key) or {"condition": "clean", "track": "format"}[key]
 
 
 def _overview(rows: list[Row], swirl_seeds: int) -> str:
+    built = [r for r in rows if _is_build(r)]
     counts = Counter(
         (_field(r, "condition"), _field(r, "track"), r.get("budget_profile") or "standard")
-        for r in rows
+        for r in built
     )
     lines = ["| condition | track | budget profile | builds |", "|---|---|---|---|"]
     lines += [f"| {c} | {t} | {p} | {n} |" for (c, t, p), n in sorted(counts.items())]
     tasks = len({r["task"] for r in rows})
+    scored_only = len(rows) - len(built)
+    note = f" {scored_only} more specs were scored without a build." if scored_only else ""
     return (
-        f"{len(rows)} builds over {tasks} tasks. Swirl needs {swirl_seeds} seeds per cell.\n\n"
-        + "\n".join(lines)
+        f"{len(built)} builds over {tasks} tasks.{note} Swirl needs {swirl_seeds} seeds per "
+        "cell.\n\n" + "\n".join(lines)
     )
 
 
@@ -99,6 +107,11 @@ def _extension_sections(rows: list[Row], out_dir: Path) -> list[Section]:
             )
             continue
         out += module.sections(own, out_dir)
+        # A measure defined across conditions (the robustness gap) needs the clean rows
+        # too. Only a module that asks for them gets them.
+        cross = getattr(module, "cross_condition_sections", None)
+        if cross is not None:
+            out += cross(rows)
     return out
 
 
@@ -118,13 +131,14 @@ def build_report(
     whatever depends on them is skipped with a stated reason. ``tasks`` (by task id)
     names the facts in the worked examples; ``spec_texts`` supplies spec excerpts.
     """
-    if not rows:
+    if not any(_is_build(r) for r in rows):
         raise ValueError("no grade rows to analyze; run the experiment first")
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    builds = builds_frame(rows)
-    cells = cells_frame(rows, swirl_seeds)
+    built = [r for r in rows if _is_build(r)]
+    builds = builds_frame(built)
+    cells = cells_frame(built, swirl_seeds)
     builds.to_parquet(out_dir / "results.parquet", index=False)
     cells.to_parquet(out_dir / "cells.parquet", index=False)
 

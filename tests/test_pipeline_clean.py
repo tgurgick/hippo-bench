@@ -458,7 +458,8 @@ def test_configs_the_pipeline_cannot_run_are_refused_before_any_work(tmp_path):
         "judge": {"fidelity": {"enabled": True}},
         "'judge'": {"rubric": True},
         "stakeholder": {"clarify": True},
-        "clean condition": {"conditions": ["clean", "hippo"]},
+        "'writers'": {"conditions": ["clean", "hippo"]},
+        "track: ingredient": {"ablate_formats": ["raw_facts"]},
     }
     for message, over in refused.items():
         cfg = base_config(TOY, **over)
@@ -486,7 +487,8 @@ def test_estimate_works_on_every_experiment_file_without_keys(tmp_path, monkeypa
         result = runner.invoke(app, ["run", str(path), "--estimate", "--store", str(tmp_path)])
         assert result.exit_code == 0, result.output
         assert "worst case" in result.output
-    assert set(seen) == {
+    # The hippo and ingredient files are checked in test_pipeline_hippo.py.
+    assert set(seen) >= {
         "toy",
         "toy-full",
         "toy-live",

@@ -160,7 +160,8 @@ class CostEstimate:
     from_history: int  # builds whose figure comes from past usage, not the fallback
 
 
-def _row_cost(row: dict[str, Any]) -> float:
+def row_cost(row: dict[str, Any]) -> float:
+    """What one build cost: the initial build plus its change-request phase."""
     cr = row.get("change_request") or {}
     return float(row["usage"]["cost_usd"]) + float(cr.get("cost_usd", 0.0))
 
@@ -191,7 +192,7 @@ def estimate_cost(
     for build in planned:
         costs: list[float] = []
         for same in levels:
-            costs = [_row_cost(r) for r in history if same(r, build)]
+            costs = [row_cost(r) for r in history if same(r, build)]
             if costs:
                 break
         if costs:
