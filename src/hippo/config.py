@@ -8,7 +8,8 @@ from typing import Literal
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-SAFE_NAME = r"^[A-Za-z0-9_][A-Za-z0-9_.-]*$"
+from hippo.store import SAFE_NAME
+
 Provider = Literal["anthropic", "openai", "mock"]
 Level = Literal["L0", "L1", "L2", "L3"]
 Condition = Literal["clean", "hippo"]

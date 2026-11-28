@@ -43,6 +43,15 @@ def hash_dir(path: Path) -> str:
     return h.hexdigest()
 
 
+SAFE_NAME = r"^[A-Za-z0-9_][A-Za-z0-9_.-]*$"  # one path component, never ".." or a separator
+
+
+def check_name(name: str) -> str:
+    if not re.fullmatch(SAFE_NAME, name):
+        raise ValueError(f"unsafe name {name!r}: use letters, digits, '_', '-' and '.'")
+    return name
+
+
 class Store:
     def __init__(self, root: Path) -> None:
         self.root = Path(root)
@@ -57,8 +66,7 @@ class Store:
         """A human-named directory, for reports that people open by experiment name."""
         d = self.root / stage
         for n in names:
-            if not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]*", n):
-                raise ValueError(f"unsafe directory name {n!r}: use letters, digits, '_', '-', '.'")
+            check_name(n)
             d = d / n
         d.mkdir(parents=True, exist_ok=True)
         return d

@@ -11,7 +11,7 @@ import re
 from pathlib import Path
 from typing import Any, Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, StrictBool
 
 from hippo.llm.base import LLMClient, Usage
 from hippo.store import hash_text
@@ -27,7 +27,7 @@ class BudgetExceeded(RuntimeError):
 
 
 class ImpliedReply(BaseModel):
-    agree: bool
+    agree: StrictBool
     reason: str = ""
 
 

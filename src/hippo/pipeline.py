@@ -19,7 +19,7 @@ from hippo.grade.grader import fact_scores, grade_workspace
 from hippo.llm.base import LLMClient, get_client, price_for
 from hippo.render.renderer import load_format, render_spec
 from hippo.sandbox.base import Sandbox
-from hippo.store import Store, hash_text
+from hippo.store import Store, check_name, hash_text
 from hippo.tasks import Task, resolve_task
 
 LLMFactory = Callable[[str], LLMClient]
@@ -64,9 +64,10 @@ def plan(cfg: ExperimentConfig) -> list[Cell]:
 
 
 def estimate(cfg: ExperimentConfig) -> Estimate:
-    """Cost before running. Worst case is every build hitting its own cap.
+    """Cost before running. Worst case is every build hitting its own cap, plus every
+    render at its largest input and reply.
 
-    The expected figure is a rough guess (40% of each build's cap) until M5 calibrates it
+    The expected figure is a rough guess (40% of the worst case) until M5 calibrates it
     against real runs. Models without a price on file make this raise, by design.
     """
     cells = plan(cfg)
@@ -76,8 +77,13 @@ def estimate(cfg: ExperimentConfig) -> Estimate:
         worst += 0.0 if (p_in, p_out) == (0.0, 0.0) else cfg.budget.max_cost_usd
     renders = len({(c.task.id, c.format) for c in cells})
     # A render is one call: bound it by the largest reply the client asks for.
-    _, r_out = price_for(cfg.renderer.provider, cfg.renderer.model)
-    worst += renders * RENDER_MAX_TOKENS * r_out / 1_000_000
+    r_in, r_out = price_for(cfg.renderer.provider, cfg.renderer.model)
+    for task in {c.task.id: c.task for c in cells}.values():
+        # Input bound: the facts and interface appear at most twice (skeleton + appendix),
+        # at a generous 3 characters per token, plus the prompt.
+        chars = len(task.interface) + sum(len(f.model_dump_json()) for f in task.facts)
+        per_render = (2 * chars / 3 + 2000) * r_in + RENDER_MAX_TOKENS * r_out
+        worst += len(cfg.formats) * per_render / 1_000_000
     return Estimate(len(cells), renders, 0.4 * worst, worst, cfg.max_cost_usd)
 
 
@@ -112,6 +118,7 @@ def run_experiment(
     sandbox_factory: SandboxFactory | None = None,
     echo: Callable[[str], None] = print,
 ) -> list[dict[str, Any]]:
+    check_name(pass_label)  # before any spend: it becomes a report directory
     sandbox_factory = sandbox_factory or default_sandbox_factory(cfg)
     clients: dict[str, LLMClient] = {}
 
@@ -181,9 +188,9 @@ def run_experiment(
             if paid and cfg.max_cost_usd - spent < budget.max_cost_usd:
                 # A build clipped by the experiment cap would be stored under the key of
                 # a full-budget build, so it is not started at all.
-                echo(f"STOP  not enough of the spend cap left for a full build; skipping {label}")
+                echo(f"SKIP  not enough of the spend cap left for a full build: {label}")
                 store.log("run", event="spend_cap_hit", experiment=cfg.name, spent=spent)
-                break
+                continue
             sandbox = sandbox_factory()
             try:
                 with store.writer(
