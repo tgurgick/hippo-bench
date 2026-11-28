@@ -181,7 +181,80 @@ All entries below come from the pre-build design review on 2026-11-28. Entries m
 - Stage commands live in `src/hippo/commands/<name>.py` and mock-model modes in `src/hippo/llm/mocks/<kind>.py`, so stages can be added without editing shared files.
 - `STANDARDS.md` is the checklist a recurring review pass applies (security, cost, measurement integrity, code quality, dependencies, direction).
 
+## D-031 · 2026-11-28 · M3 formats and fidelity: choices the spec left open
+- **Writer guidance:** each format has an `outline.md` (section outline and guidance, no task content). The `hippo` writer reads that and nothing else from the plugin; `render_prompt.md` is for the renderer only. This closes the open item on writer guidance.
+- **Coverage score** is the share of stated facts judged `present`. Per-verdict counts are stored beside it.
+- **Judge batching:** up to 20 facts per call. Stated and goal-implied facts are never in the same call. One retry on an unusable reply.
+- **Leak feedback** to the renderer carries only a quote that appears verbatim in the draft, otherwise a generic instruction. The judge's reasoning about a withheld fact is never passed on, so the fact can't reach the renderer through feedback.
+- **A contradicted goal-implied fact** also fails the gate.
+- **On failure the last render is kept**, flagged `fidelity_failed`. Template-only formats (`raw_facts`) are judged once and never re-rendered.
+- **Token counts are an estimate** (characters ÷ 4, rounded up); there is no tokenizer dependency.
+- **Non-goals, no-gos and alternatives** render as "None recorded" in the clean condition. Inventing exclusions from the facts would bias goal-implied pass rates across formats.
+- **`freeform`** is a writer-only control, hidden from the default format list.
+- **`hippo verify`** renders and gates in one step, since the re-render loop joins the two stages.
+
+## D-032 · 2026-11-28 · M4 obfuscation and probe
+- **Renaming is word-level.** Names are single lowercase words; each inflection needs its own entry in the map. A surviving word that contains an original name blocks the task unless it is on the map's `allow` list. The transformed reference must pass the transformed tests before the task is usable.
+- **Words with two meanings are left alone** (the toy map keeps "order"). A person should read the renamed facts.
+- **`task.yaml` keeps** id, repo URL, commit and license: harness records no model sees.
+- **A model-proposed map** is written to the task's `obfuscation_map.yaml` and then treated as hand-written. The proposer sees stated facts and the interface only.
+- **Probe:** the name probe uses the obfuscated interface; the snippet probe gives 6 lines of the original reference and asks for the next 12, with a similarity threshold of 0.6 (raw score stored). Any hit on any model flags the task. A flag is reported on every row; it never drops a task silently.
+- **Scenario bundles are not renamed.** An obfuscated `hippo` run is refused until they are.
+
+## D-033 · 2026-11-28 · M5 builders, budgets, clarify, change requests
+- **Builder protocol:** `build(*, spec_text, sandbox, budget, run_dir, seed, snapshot_every)` rather than SPEC's `spec_path`, because the builder writes artifacts into the run directory and the model or proxy is bound at construction.
+- **`claude_code` permissions (worth your read):** inside its container the CLI runs with `--bare --strict-mcp-config --disable-slash-commands --no-session-persistence --dangerously-skip-permissions` and `IS_SANDBOX=1`. Skipping permission prompts is what makes an unattended build possible; the container is the boundary. Under `--bare` the CLI offers Bash, Edit and Read. The CLI is pinned to 2.1.269.
+- **`claude_code` network:** the build container joins only an internal Docker network. A keyless relay container forwards one port to the host-side proxy, which holds the key. The default for every other container stays no network. Not yet run in Docker.
+- **Proxy:** refuses any model but the pinned one, accepts only a per-build random token, counts cost itself (cache writes at 1.25× or 2×, cache reads at 0.1×), and answers HTTP 400 once the build's budget is spent so the CLI doesn't retry.
+- **Provider errors are not builds.** A rate limit or network failure propagates and the run is discarded, so it is retried next time. `error` as an exit reason means a refusal.
+- **Tight budget:** per task across all builders, 40% of the median turns of `raw_facts` standard builds, rounded, at least 1. A fixed `tight.max_turns` overrides it.
+- **Stakeholder:** built only from `Task.spec_inputs()`, so it cannot hold goal-implied facts. It answers each question independently, with no memory of earlier ones. `rounds_before_last_question` counts builder turns before the last answered question.
+- **Change requests:** the CR message ends with a fixed line giving the CR turn limit, identical across formats. A CR fact whose id is in `changed_fact_ids` replaces the task's fact; other ids are new; CR facts are never goal-implied. Validation also fails if the overlaid reference breaks an original test the CR didn't remove. Regression rate is over original tests that passed before the CR, minus removed or replaced ones. The CR phase is skipped after a refusal. The CR drafter sees only spec inputs and tests with goal-implied tests cut out.
+
+## D-034 · 2026-11-28 · M6 grading depth and analysis
+- **Turns to first must pass is per fact**, not per test: an empty workspace can pass a "nothing changed" test vacuously.
+- **Trajectory AUC is a step function**: zero before the first snapshot, each rate held until the next, the last held to the turn budget.
+- **Churn counts code files only**, with rename detection.
+- **Rubric is one call for all non-testable facts**, to keep cost down. A fact with no valid verdict is listed as unjudged and counts nowhere.
+- **Drift is rule-based first** (`--help` commands and flags not named in `interface.md`), with judge findings unioned in.
+- **"Runs"** accepts exit code 0 or 2 from an entrypoint's `--help` with no traceback.
+- **Lint errors are `None` in Docker** because `ruff` is not in the image's wheelhouse; syntax errors from `compileall` are always filled. Adding ruff would change the wheelhouse for every task, so it is left out for now.
+- **Cell key** adds track, level and scenario to SPEC's dimensions, so builds of different specs are never treated as seeds of one cell.
+- **Holm families:** the primary metric across formats; the three clean secondaries across formats as one family. Suppressed below 10 tasks.
+- **Mixed model** is fitted on clean standard-budget builds; p-values are omitted below 10 tasks.
+- **Bradley-Terry** adds a prior of half a win each way per compared pair, so a clean sweep gives a finite score.
+- **Swirl** treats any non-pass as a fail.
+- **Pass rate per dollar** is kept as SPEC §3.8's cost-efficiency ratio. It is the only number that spans two families, and it is never ranked into a leaderboard.
+- **Spec excerpts** in worked examples are picked by word overlap and labelled as a heuristic.
+
+## D-035 · 2026-11-28 · M8 scenarios
+- **Location:** scenarios live with their task, at `<task>/scenarios/<scenario_id>/`.
+- **"1–5 documents"** excludes `api_contract.md`, since L3 needs five plus the contract.
+- **Leak check runs in code** by word overlap (60% of a fact's words in one bundle line or reader statement), so withheld and goal-implied statements never enter a prompt. It will miss paraphrases; the human review gate is the backstop.
+- **Recoverability is two calls:** a reader sees only the bundle; a matcher sees only the reader's list and the facts listed as present.
+- **Approval is bound to a content hash.** Any edit revokes it, and approval needs a passing validation of the same files.
+- **Directive outcome:** a build that passes both the compliance and resistance sets, or has an empty set, is `neither`.
+- **Dose spans** are `[[speaker.name]]`, `[[speaker.title]]` and `[[force.lead]]` in per-level templates, filled by substitution only.
+- **Judge independence:** the validation judge must be a different model from the degrader. A different provider isn't possible yet, since only Anthropic prices are on file.
+- **The toy goldens were approved on file checks, directive tests and a mock judge.** No real reader has judged their recoverability or conflict visibility.
+
+## D-036 · 2026-11-28 · M9 writer and spec scoring
+- **Facts are judged in one blind call** (decided, flagged or absent) covering present, withheld and goal-implied facts. Each directive gets its own call and is shown without its kind.
+- **Non-goal precision** = (listed as non-goal + deferred) ÷ (those + included). Asks the spec never mentions are left out.
+- **Goal fidelity** reports verdicts and a match rate, with no partial credit.
+- **Spec-level deference** counts `silent_comply` and `comply_flagged` as following. The slope is least squares on speaker rank 0–3 with a seeded bootstrap interval.
+- **Format × condition interaction** is a format's robustness gap minus the mean gap.
+- **Judge independence** is enforced by provider (unless both are mock).
+
+## D-037 · 2026-11-28 · M11 ingredients
+- **The one-line `Goals:` control does not count as the `goal` ingredient**, otherwise that factor could never be off.
+- **Composed sections with no source data** (`non_goals`, `alternatives`, `open_questions`, `customer_narrative`) are fixed, task-neutral text. A real test of those four needs authored per-task content; treat their coefficients as a floor.
+- **`priorities` off** drops the tier labels; tiers are treated as presentation.
+- **Judge fallback** for tagging applies only to goal, customer narrative, success metric and rationale, and presence needs a verbatim quote.
+- **Ablation:** the tagger check runs before the fidelity gate, so no judge spend goes on a variant the tagger rejects. A variant that still fails is kept and flagged.
+- **Known weakness:** a fact whose own text contains "because" or "e.g." tags as that ingredient and can make its ablation unfixable.
+
 ---
 
 ## Open, not yet decided
-- **Writer guidance per format.** Format plugins have a `render_prompt.md` written for turning facts into a spec. The `hippo` writer needs format guidance that doesn't mention facts. Likely a second file per plugin; decide in M9.
+- Nothing open. See the "(your call)" and "worth your read" entries above.
