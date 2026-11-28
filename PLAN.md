@@ -61,7 +61,7 @@ Walk the whole pipeline before making any stage clever.
 - `obfuscate`: an identifier/domain rename map applied consistently to goals, facts, interface and tests, then validated by running the transformed reference against the transformed tests
 - `probe`: for each builder model, (a) name-the-project and (b) snippet-reproduction checks, written to `probe.json` and flagged in the task status
 
-**Exit:** obfuscated toy and PRDBench tasks still pass their own tests; the probe report generates.
+**Exit:** obfuscated toy and pilot tasks still pass their own tests; the probe report generates.
 
 ## M5 — Builders, budgets, clarification, change requests (2–3 days)
 - The `claude_code` builder: headless with a clean config (no CLAUDE.md, no MCP, no skills), stream-json transcript capture, and usage mapping. Web tools disallowed; the container reaches only a host-side proxy that injects the API key. A test asserts the key is absent from the container's environment and filesystem.
@@ -69,7 +69,7 @@ Walk the whole pipeline before making any stage clever.
 - Clarify mode: the stakeholder agent (which never holds goal-implied facts; add a test) plus an `ask_stakeholder` tool; Q&A is logged with revealed fact IDs and round counts; `max_questions` is enforced
 - Change requests (SPEC §3.12):
   - Author 1 CR for the toy task by hand
-  - Write a CR-authoring helper for PRDBench tasks that drafts the CR text, changed facts and new tests
+  - Write a CR-authoring helper for ingested tasks that drafts the CR text, changed facts and new tests
   - Validate each CR against the reference implementation
   - Run a CR phase in the same builder session after the initial build, with its own budget
 - Concurrency (`concurrency: N` worker pool), a global spend cap, and the `--estimate` dry run

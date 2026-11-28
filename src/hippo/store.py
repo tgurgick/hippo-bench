@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import shutil
 import tempfile
 import time
@@ -56,6 +57,8 @@ class Store:
         """A human-named directory, for reports that people open by experiment name."""
         d = self.root / stage
         for n in names:
+            if not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]*", n):
+                raise ValueError(f"unsafe directory name {n!r}: use letters, digits, '_', '-', '.'")
             d = d / n
         d.mkdir(parents=True, exist_ok=True)
         return d

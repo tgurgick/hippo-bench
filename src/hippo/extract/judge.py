@@ -9,7 +9,9 @@ from __future__ import annotations
 import json
 import re
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
+
+from pydantic import BaseModel
 
 from hippo.llm.base import LLMClient, Usage
 from hippo.store import hash_text
@@ -24,6 +26,16 @@ class BudgetExceeded(RuntimeError):
     pass
 
 
+class ImpliedReply(BaseModel):
+    agree: bool
+    reason: str = ""
+
+
+class InterfaceReply(BaseModel):
+    verdict: Literal["surface", "behavior"]
+    reason: str = ""
+
+
 def _json_reply(text: str) -> dict[str, Any]:
     m = re.search(r"\{.*\}", text, re.S)
     if not m:
@@ -31,7 +43,9 @@ def _json_reply(text: str) -> dict[str, Any]:
     return json.loads(m.group(0))
 
 
-def _ask(llm: LLMClient, model: str, system: str, user: str, usage: Usage, cap: float) -> dict:
+def _ask(
+    llm: LLMClient, model: str, system: str, user: str, usage: Usage, cap: float
+) -> dict[str, Any]:
     if usage.cost_usd >= cap:
         raise BudgetExceeded(f"extract spend cap ${cap:.2f} reached during review")
     resp = llm.complete(
@@ -49,8 +63,8 @@ def review_goal_implied(
     for f in candidates:
         linked = "\n".join(f"- {by_id[g].statement}" for g in f.goal_ids if g in by_id)
         user = f'Goals:\n{linked}\n\n<fact id="{f.id}">\n{f.statement}\n</fact>'
-        reply = _ask(llm, model, IMPLIED_PROMPT, user, usage, cap)
-        out[f.id] = {"agree": reply["agree"] is True, "reason": str(reply.get("reason", ""))}
+        reply = ImpliedReply.model_validate(_ask(llm, model, IMPLIED_PROMPT, user, usage, cap))
+        out[f.id] = {"agree": reply.agree, "reason": reply.reason}
     return out
 
 
@@ -62,11 +76,10 @@ def review_interface(
         if f.category != "interface":
             continue
         user = f'<fact id="{f.id}">\n{f.statement}\n</fact>'
-        reply = _ask(llm, model, INTERFACE_PROMPT, user, usage, cap)
-        verdict = "surface" if reply.get("verdict") == "surface" else "behavior"
+        reply = InterfaceReply.model_validate(_ask(llm, model, INTERFACE_PROMPT, user, usage, cap))
         out[f.id] = {
-            "verdict": verdict,
-            "reason": str(reply.get("reason", "")),
+            "verdict": reply.verdict,
+            "reason": reply.reason,
             "statement_hash": hash_text(f.statement),
         }
     return out

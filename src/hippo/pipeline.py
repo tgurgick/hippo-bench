@@ -24,6 +24,7 @@ from hippo.tasks import Task, resolve_task
 
 LLMFactory = Callable[[str], LLMClient]
 SandboxFactory = Callable[[], Sandbox]
+RENDER_MAX_TOKENS = 16_000  # the client's default reply cap
 
 
 @dataclass(frozen=True)
@@ -52,7 +53,7 @@ class Estimate:
 
 
 def plan(cfg: ExperimentConfig) -> list[Cell]:
-    tasks = [resolve_task(t) for t in cfg.tasks]
+    tasks = [resolve_task(t, Path(cfg.tasks_dir)) for t in cfg.tasks]
     return [
         Cell(task, fmt, builder, seed)
         for task in tasks
@@ -73,8 +74,10 @@ def estimate(cfg: ExperimentConfig) -> Estimate:
     for c in cells:
         p_in, p_out = price_for(c.builder.provider, c.builder.model)
         worst += 0.0 if (p_in, p_out) == (0.0, 0.0) else cfg.budget.max_cost_usd
-    price_for(cfg.renderer.provider, cfg.renderer.model)
     renders = len({(c.task.id, c.format) for c in cells})
+    # A render is one call: bound it by the largest reply the client asks for.
+    _, r_out = price_for(cfg.renderer.provider, cfg.renderer.model)
+    worst += renders * RENDER_MAX_TOKENS * r_out / 1_000_000
     return Estimate(len(cells), renders, 0.4 * worst, worst, cfg.max_cost_usd)
 
 
@@ -161,9 +164,7 @@ def run_experiment(
         # --- build --------------------------------------------------------------
         if cell.builder.name != "bare":
             raise NotImplementedError(f"builder {cell.builder.name!r} arrives in M5")
-        budget = cfg.budget.model_copy(
-            update={"max_cost_usd": min(cfg.budget.max_cost_usd, cfg.max_cost_usd - spent)}
-        )
+        budget = cfg.budget
         run_key = store.key(
             "runs",
             {"spec": hash_text(spec_text), "system": SYSTEM_HASH, "image": cfg.image},
@@ -176,6 +177,13 @@ def run_experiment(
             },
         )
         if not store.exists("runs", run_key):
+            paid = price_for(cell.builder.provider, cell.builder.model) != (0.0, 0.0)
+            if paid and cfg.max_cost_usd - spent < budget.max_cost_usd:
+                # A build clipped by the experiment cap would be stored under the key of
+                # a full-budget build, so it is not started at all.
+                echo(f"STOP  not enough of the spend cap left for a full build; skipping {label}")
+                store.log("run", event="spend_cap_hit", experiment=cfg.name, spent=spent)
+                break
             sandbox = sandbox_factory()
             try:
                 with store.writer(
@@ -250,20 +258,22 @@ def run_experiment(
 
 def summarize(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Per format x builder model. Each family keeps its own column; nothing is combined."""
-    groups: dict[tuple[str, str, str], list[dict[str, Any]]] = {}
+    groups: dict[tuple[str, str, str, str], list[dict[str, Any]]] = {}
     for r in rows:
-        groups.setdefault((r["task"], r["format"], r["model"]), []).append(r)
+        key = (r["task"], r["format"], r["builder"], r["model"])
+        groups.setdefault(key, []).append(r)
 
     def mean(values: list[float | None]) -> float | None:
         vals = [v for v in values if v is not None]
         return round(sum(vals) / len(vals), 4) if vals else None
 
     out = []
-    for (task, fmt, model), rs in sorted(groups.items()):
+    for (task, fmt, builder, model), rs in sorted(groups.items()):
         out.append(
             {
                 "task": task,
                 "format": fmt,
+                "builder": builder,
                 "model": model,
                 "builds": len(rs),
                 "must_pass_rate": mean([r["facts"]["must"]["pass_rate"] for r in rs]),
@@ -284,6 +294,7 @@ def summary_table(summary: list[dict[str, Any]]) -> str:
     cols = [
         "task",
         "format",
+        "builder",
         "model",
         "builds",
         "must_pass_rate",

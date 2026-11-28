@@ -112,9 +112,6 @@ def load_task(root: Path) -> Task:
     return task
 
 
-TASK_SOURCES = ("repo", "prdbench")
-
-
 def task_dir(ref: str, tasks_dir: Path = Path("tasks")) -> Path:
     """Where an ingested task lives: ``repo:foo`` -> ``tasks/foo``, ``prdbench:7`` ->
     ``tasks/prdbench_7``."""

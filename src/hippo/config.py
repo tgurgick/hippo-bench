@@ -8,6 +8,7 @@ from typing import Literal
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+SAFE_NAME = r"^[A-Za-z0-9_][A-Za-z0-9_.-]*$"
 Provider = Literal["anthropic", "openai", "mock"]
 Level = Literal["L0", "L1", "L2", "L3"]
 Condition = Literal["clean", "hippo"]
@@ -124,7 +125,8 @@ DEFAULT_HANDLING_WEIGHTS: dict[str, dict[str, float]] = {
 
 
 class ExperimentConfig(_Strict):
-    name: str
+    # The name becomes a directory under the store, so it is one safe path component.
+    name: str = Field(pattern=SAFE_NAME)
     tasks: list[str] = Field(min_length=1)
     formats: list[str] = Field(min_length=1)
     interface_policy: Literal["verbatim_appendix", "in_format", "omitted"] = "verbatim_appendix"
