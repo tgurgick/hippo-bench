@@ -3,4 +3,4 @@ description: "Ingredient track: a spec assembled from ingredient toggles, one se
 uses_llm: false
 includes_interface: false
 includes_examples: true
-target_length: varies
+target_length: medium

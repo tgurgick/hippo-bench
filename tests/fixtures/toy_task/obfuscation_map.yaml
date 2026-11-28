@@ -8,6 +8,7 @@ project:
 commands:
   export: extract
   exported: extracted
+  exports: extracts
   exporting: extracting
 domain_nouns:
   customer: client

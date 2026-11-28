@@ -268,7 +268,7 @@ def test_change_requests_are_renamed_with_the_task(tmp_path):
     transform_task(root, out, load_map(root))
 
     assert leftovers(out, load_map(root)) == []
-    (got,) = list_change_requests(out)
+    got = {c.id: c for c in list_change_requests(out)}["CR-1"]  # the toy also ships cr1
     assert got.id == "CR-1" and got.meta.changed_fact_ids == ["F-008"]
     assert got.text == "Extract must also write the client count."
     assert got.meta.removed_test_ids == ["test_tallix.py::test_extract_prints_count"]

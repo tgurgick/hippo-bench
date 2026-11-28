@@ -58,7 +58,7 @@ def command(
     if not rows:
         typer.echo("the results files hold no rows; run 'hippo run' first")
         raise typer.Exit(code=1)
-    out_dir = s.named_dir("reports", cfg.name, "+".join(pass_label))
+    out_dir = s.named_dir("reports", cfg.name, "_".join(pass_label))
     report = build_report(
         rows,
         out_dir,

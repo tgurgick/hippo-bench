@@ -484,6 +484,9 @@ def test_extensions_get_only_their_own_rows(tmp_path, monkeypatch):
     ingredient = [r | {"track": "ingredient", "run_id": "i" + r["run_id"]} for r in rows[:2]]
     everything = rows + hippo_rows + ingredient
 
+    # A None entry makes the import fail as if the module were not installed.
+    for name in ("hippo.analyze.hippo_report", "hippo.analyze.ingredient_report"):
+        monkeypatch.setitem(sys.modules, name, None)
     report = build_report(everything, tmp_path / "absent")
     assert "Hippo condition: not analysed" in report.markdown
     assert "Ingredient track: not analysed" in report.markdown
@@ -529,7 +532,7 @@ def test_analyze_command_on_the_toy_experiment(toy, toy_config, tmp_path):
     args = [str(config), "--store", str(store.root), "--pass-label", "main", "--pass-label"]
     result = CliRunner().invoke(app, [*args, "again"])
     assert result.exit_code == 0, result.output
-    out = store.root / "reports" / toy_config.name / "main+again"
+    out = store.root / "reports" / toy_config.name / "main_again"
     assert len(pd.read_parquet(out / "results.parquet")) == 2 * len(rows)
     md = (out / "report.md").read_text()
     assert "## Leaderboard" in md and "## Most-lost facts per format" in md
