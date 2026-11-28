@@ -256,7 +256,20 @@ def _scope(rows: list[Row]) -> list[tuple[str, str]]:
     return out
 
 
+def cross_condition_sections(rows: list[Row]) -> list[tuple[str, str]]:
+    """The one measure that needs both conditions: the robustness gap (SPEC §3.13).
+
+    The report calls this with the format track's clean rows beside the hippo rows. Each
+    condition keeps its own column; the gap is their difference per format, never a score.
+    """
+    return _gap([r for r in rows if r.get("track", "format") == "format"])
+
+
 def _robustness(rows: list[Row]) -> list[tuple[str, str]]:
+    return [*_gap(rows), *_writers(rows)]
+
+
+def _gap(rows: list[Row]) -> list[tuple[str, str]]:
     out = []
     rob = M.robustness(rows)
     if rob:
@@ -270,6 +283,11 @@ def _robustness(rows: list[Row]) -> list[tuple[str, str]]:
         )
         head = ["format", "clean", "hippo L1", "robustness gap", "format × condition"]
         out.append(("Robustness gap", f"{note}\n\n{_table(head, body)}"))
+    return out
+
+
+def _writers(rows: list[Row]) -> list[tuple[str, str]]:
+    out = []
     writers = M.writer_factor(rows)
     if writers:
         formats = sorted({f for by in writers.values() for f in by})

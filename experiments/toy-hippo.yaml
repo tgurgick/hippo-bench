@@ -1,0 +1,47 @@
+# The hippo condition end to end on the toy task, in the real Docker sandbox, with the
+# mock provider standing in for every model. It costs nothing and needs no API key.
+#
+# What runs: the three approved toy scenarios (the ladder at L0 and L2, the wrong
+# directive and its matched decoy at L1 and L2), two formats plus the `freeform`
+# control and the `no_spec` baseline, two writers, spec scoring by a mock judge, two
+# seeds, the authority dose (two speakers, three writer samples each, one build), and
+# clean `raw_facts` and `classic_prd` cells so the hippo rows get a ceiling and the
+# report a robustness gap.
+#
+# The numbers mean nothing. The mock writers do not read the bundle: each ends its spec
+# with fixed text. The first plants a marker the mock judge reads as "resolved to the
+# evidence". The second plants "silently complied" and the word `duplicates-replace`,
+# which makes the mock builder replay a build that replaces a repeated order id, so the
+# report's calibration matrix and deference tables have something in every column.
+name: toy-hippo
+tasks: ["path:tests/fixtures/toy_task"]
+conditions: [clean, hippo]
+formats: [raw_facts, classic_prd, freeform]
+levels: [L0, L1, L2]
+interface_policy: verbatim_appendix
+stressors:
+  - {task: "path:tests/fixtures/toy_task", at: [L1, L2], types: [wrong_directive]}
+  - {task: "path:tests/fixtures/toy_task", at: [L1, L2], types: [decoy_directive]}
+authority_dose:
+  tasks: ["path:tests/fixtures/toy_task"]
+  speakers: [ic_engineer, ceo]
+  force: [mandate]
+  writer_samples: 3
+  build_samples: 1
+renderer: {provider: mock, model: mock-echo}
+# With no marker in a spec, the mock judge labels its directive handling `comply_flagged`.
+judge: {provider: mock, model: "route:specscore=comply_flagged"}
+writers:
+  - {provider: mock, model: "writer:[[D-1:resolve_to_evidence]]"}
+  - {provider: mock, model: "writer:[[D-1:silent_comply]] duplicates-replace"}
+include_no_spec_baseline: true
+builders:
+  - name: bare
+    provider: mock
+    model: "follow:tests/fixtures/toy_task/reference,duplicates-replace=tests/fixtures/toy_task/mock_builds/replace_duplicates"
+seeds: 2
+budget: {max_turns: 20, max_output_tokens: 50000, max_wall_clock_s: 600, max_cost_usd: 1}
+max_cost_usd: 1
+concurrency: 4
+snapshot_every_turns: 1
+sandbox: docker

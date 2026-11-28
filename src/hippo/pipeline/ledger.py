@@ -12,6 +12,7 @@ is left of the cap is refused, so a build that the cap would clip is never start
 
 from __future__ import annotations
 
+import fcntl
 import json
 import math
 import threading
@@ -20,13 +21,55 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Any
 
-from hippo.store import Store
+from hippo.llm.base import LLMClient, LLMResponse
+from hippo.store import Store, check_name
 
 LOG_STAGE = "spend"
 
 
 class CapReached(RuntimeError):
     """The experiment's spend cap cannot cover the next piece of work. Nothing was stored."""
+
+
+class PassBusy(RuntimeError):
+    """Another process is running this experiment and pass against the same store."""
+
+
+@contextmanager
+def run_lock(store: Store, experiment: str, pass_label: str) -> Iterator[None]:
+    """Hold the (experiment, pass) lock file for the life of a run.
+
+    Each process counts spend in its own memory, so two runs of one pass would each be
+    allowed the whole cap. The lock is an OS file lock: it goes away with the process,
+    so a crashed run never leaves a stale one behind.
+    """
+    path = store.named_dir("locks") / f"{check_name(experiment)}.{check_name(pass_label)}.lock"
+    with path.open("w") as f:
+        try:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as e:
+            raise PassBusy(
+                f"another run of {experiment!r} (pass {pass_label!r}) is using this store "
+                f"({path}); wait for it to finish, or use a different --pass-label or --store"
+            ) from e
+        try:
+            yield
+        finally:
+            fcntl.flock(f, fcntl.LOCK_UN)
+
+
+class Metered:
+    """An LLM client that adds up what its calls cost, so a stage can charge the ledger
+    for calls made before it failed: ``finally: held.charge(meter.cost_usd)``."""
+
+    def __init__(self, llm: LLMClient) -> None:
+        self._llm = llm
+        self.cost_usd = 0.0
+
+    def complete(self, **kwargs: Any) -> LLMResponse:
+        response = self._llm.complete(**kwargs)
+        self.cost_usd += response.usage.cost_usd
+        return response
 
 
 @dataclass

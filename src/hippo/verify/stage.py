@@ -73,6 +73,19 @@ def verified_spec_key(
     )
 
 
+def judging_worst_case_usd(inputs: SpecInputs, withheld: Sequence[Fact], judge: ModelRef) -> float:
+    """One full judging of one full-length spec: every batch, every reply attempt."""
+    spec = _FULL_REPLY + inputs.interface
+    judging = 0.0
+    for facts in (inputs.facts, tuple(withheld)):
+        for start in range(0, len(facts), BATCH_SIZE):
+            message = judge_message(spec, facts[start : start + BATCH_SIZE])
+            judging += REPLY_ATTEMPTS * call_worst_case_usd(
+                judge, JUDGE_PROMPT + message, JUDGE_MAX_TOKENS
+            )
+    return judging
+
+
 def verify_worst_case_usd(
     inputs: SpecInputs,
     withheld: Sequence[Fact],
@@ -87,14 +100,7 @@ def verify_worst_case_usd(
     first = render_worst_case_usd(inputs, plugin, renderer, interface_policy)
     # A re-render also carries the previous draft and the feedback.
     again = first + call_worst_case_usd(renderer, 2 * _FULL_REPLY, 0) if plugin.uses_llm else 0.0
-    spec = _FULL_REPLY + inputs.interface
-    judging = 0.0
-    for facts in (inputs.facts, tuple(withheld)):
-        for start in range(0, len(facts), BATCH_SIZE):
-            message = judge_message(spec, facts[start : start + BATCH_SIZE])
-            judging += REPLY_ATTEMPTS * call_worst_case_usd(
-                judge, JUDGE_PROMPT + message, JUDGE_MAX_TOKENS
-            )
+    judging = judging_worst_case_usd(inputs, withheld, judge)
     return first + (renders - 1) * again + renders * judging
 
 

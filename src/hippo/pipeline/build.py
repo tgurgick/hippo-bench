@@ -102,6 +102,8 @@ def build_setup(
         shown = {"system": SYSTEM_HASH, "cli": CLAUDE_CODE_VERSION, "argv": argv}
         image = CLAUDE_CODE_IMAGE
     config: dict[str, Any] = {
+        # Two tasks can be handed the same spec text (a shared bundle); they never share a build.
+        "task": task.id,
         "builder": builder.model_dump(),
         "budget": budget.model_dump(),
         "profile": profile,

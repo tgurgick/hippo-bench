@@ -1,0 +1,52 @@
+# PLAN M11: the ingredient track.
+#   Ablations: 2 formats x 11 ingredients x 5 tasks x 3 seeds = 330 builds at most (an
+#     ingredient a format does not have is skipped).
+#   Composed: 32 configurations x 5 tasks x 3 seeds = 480 builds.
+#   Plus the two parent formats and `raw_facts`, and the hippo condition at L1.
+#
+# PAID: needs ANTHROPIC_API_KEY. Run `--estimate` first and confirm the budget. PLAN M11
+# runs clean first and hippo L1 where the budget allows: to run clean alone, cut
+# `conditions` to [clean] (and drop `writers`).
+#
+# `ablate_formats` must be the top two formats of the clean pilot (PLAN M7). The two
+# below are placeholders until that report exists; replace them before running.
+#
+# NOT RUNNABLE YET with the hippo condition, and the run says so before spending:
+#   1. The pilot tasks have no approved scenario with an L1 bundle (PLAN M8 exit).
+#   2. The spec-score judge must come from a different provider than the writer (D-036),
+#      and only Anthropic prices are on file.
+# The clean half runs as soon as the placeholders are replaced.
+name: ingredients-v1
+track: ingredient
+tasks:
+  - "path:pilot_tasks/ledgerly"
+  - "path:pilot_tasks/slotbook"
+  - "path:pilot_tasks/logsift"
+  - "path:pilot_tasks/stockroom"
+  - "path:pilot_tasks/pollbox"
+conditions: [clean, hippo]   # SPEC §4 writes the second as `hippo_L1` (D-030)
+levels: [L1]
+formats: [raw_facts, classic_prd, eval_first]
+ablate_formats: [classic_prd, eval_first]   # placeholders: the clean pilot's top two
+ablate_ingredients: all
+composed: {design: fractional_factorial, resolution: 4}
+include_no_spec_baseline: true
+interface_policy: verbatim_appendix
+obfuscate: false
+max_cost_usd: 3000        # experiment spend cap, a hard stop
+# The renderer also rewrites the ablated variants.
+renderer: {provider: anthropic, model: claude-sonnet-5-5}
+degrader: {provider: anthropic, model: claude-sonnet-5-5}   # used by `hippo scenario`
+writers:
+  - {provider: anthropic, model: claude-sonnet-5-5}
+# The judge runs the fidelity gate (renders and ablations), the tagging fallback and the
+# spec scores. Only Anthropic prices are on file, so it is a different Anthropic model.
+judge: {provider: anthropic, model: claude-opus-5-5}
+builders:
+  - {name: bare, provider: anthropic, model: claude-sonnet-5-5}
+seeds: 3
+budget: {max_turns: 80, max_output_tokens: 200000, max_wall_clock_s: 2700, max_cost_usd: 8}
+concurrency: 6
+snapshot_every_turns: 5
+sandbox: docker
+fidelity: {enabled: true, max_rerenders: 3}
