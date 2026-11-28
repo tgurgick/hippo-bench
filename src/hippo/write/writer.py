@@ -29,14 +29,17 @@ MAX_TOKENS = 8000
 
 @dataclass(frozen=True)
 class FormatGuidance:
-    """What the writer is told about the format: its outline and its guidance."""
+    """What the writer is told about the format: its outline, and nothing else.
+
+    A format's ``render_prompt.md`` is written for the renderer (it rewrites a skeleton
+    and must not add requirements); a writer has no skeleton, so it is never shown it.
+    """
 
     name: str
     outline: str
-    guidance: str
 
     def content_hash(self) -> str:
-        return digest([self.name, self.outline, self.guidance])
+        return digest([self.name, self.outline])
 
 
 @dataclass(frozen=True)
@@ -66,12 +69,7 @@ def load_guidance(format_dir: Path) -> FormatGuidance:
     outline = d / "outline.md"
     if not outline.is_file():
         raise FileNotFoundError(f"{d} has no outline.md; the writer needs the format's outline")
-    prompt = d / "render_prompt.md"
-    return FormatGuidance(
-        name=d.name,
-        outline=outline.read_text().strip(),
-        guidance=prompt.read_text().strip() if prompt.is_file() else "",
-    )
+    return FormatGuidance(name=d.name, outline=outline.read_text().strip())
 
 
 def writer_request(bundle: dict[str, str], guidance: FormatGuidance) -> str:
@@ -79,8 +77,7 @@ def writer_request(bundle: dict[str, str], guidance: FormatGuidance) -> str:
     docs = "\n\n".join(
         f'<document name="{name}">\n{text.strip()}\n</document>' for name, text in bundle.items()
     )
-    fmt = "\n\n".join(part for part in (guidance.outline, guidance.guidance) if part)
-    return f"<materials>\n{docs}\n</materials>\n\n<format>\n{fmt}\n</format>"
+    return f"<materials>\n{docs}\n</materials>\n\n<format>\n{guidance.outline}\n</format>"
 
 
 def length_stats(text: str) -> dict[str, int]:

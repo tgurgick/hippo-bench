@@ -7,16 +7,17 @@ the same artifacts into ``run_dir``: ``transcript.jsonl``, ``usage.json``,
 
 from __future__ import annotations
 
-import shutil
-import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
 from hippo.builders.bare import BuildResult, run_bare_build
+from hippo.builders.snapshots import snapshot_workspace
 from hippo.config import Budget
 from hippo.llm.base import LLMClient
 from hippo.sandbox.base import Sandbox
+
+__all__ = ["BareBuilder", "BuildResult", "Builder", "snapshot_workspace"]
 
 
 class Builder(Protocol):
@@ -67,32 +68,3 @@ class BareBuilder:
             run_dir=run_dir,
             snapshot_every=snapshot_every,
         )
-
-
-def _git(repo: Path, *args: str) -> None:
-    subprocess.run(
-        ["git", "-c", "user.name=hippo", "-c", "user.email=hippo@localhost", *args],
-        cwd=repo,
-        check=True,
-        capture_output=True,
-    )
-
-
-def snapshot_workspace(sandbox: Sandbox, repo: Path, turn: int) -> None:
-    """Copy the workspace out from the host side and commit it to the snapshot repo.
-
-    Same layout and commit message as the ``bare`` builder's snapshots, so trajectory
-    and churn metrics read both alike. Nothing is written into the sandbox.
-    """
-    if not (repo / ".git").exists():
-        repo.mkdir(parents=True, exist_ok=True)
-        _git(repo, "init", "-q")
-    for child in repo.iterdir():
-        if child.name != ".git":
-            shutil.rmtree(child) if child.is_dir() else child.unlink()
-    sandbox.copy_out("workspace", repo / "workspace")
-    # An agent-made .git is part of its work; rename it so ours does not treat it as a submodule.
-    for nested in list((repo / "workspace").rglob(".git")):
-        nested.rename(nested.with_name(".git_agent"))
-    _git(repo, "add", "-A")
-    _git(repo, "commit", "-q", "--allow-empty", "-m", f"turn {turn}")

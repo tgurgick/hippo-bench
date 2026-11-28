@@ -5,9 +5,7 @@ The loop runs on the host. Nothing from the task is executed.
 
 from __future__ import annotations
 
-import json
-import time
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -17,6 +15,7 @@ from hippo.config import Budget
 from hippo.extract.checks import CheckReport, check_extraction
 from hippo.extract.tools import READ_TOOLS, ToolError, run_read_tool
 from hippo.llm.base import LLMClient, ToolCall, Usage
+from hippo.llm.loop import ToolOutcome, recorder, run_tool_loop
 from hippo.store import hash_text
 from hippo.tasks import Fact, Goal
 
@@ -50,7 +49,9 @@ class Draft:
 class ExtractionResult:
     draft: Draft
     report: CheckReport
-    exit_reason: str  # done | budget_turns | budget_tokens | budget_cost | timeout | error
+    # done | stopped_before_finish | budget_turns | budget_tokens | budget_cost | timeout |
+    # error (a refusal). A provider or transport failure raises instead.
+    exit_reason: str
     turns: int
     usage: Usage
     wall_s: float
@@ -140,10 +141,6 @@ def first_message(test_ids: list[str]) -> str:
     )
 
 
-def _jsonable(obj: Any) -> Any:
-    return obj.model_dump() if hasattr(obj, "model_dump") else str(obj)
-
-
 def run_extraction(
     *,
     task_root: Path,
@@ -156,69 +153,34 @@ def run_extraction(
     system = SYSTEM_TEMPLATE.format(max_turns=budget.max_turns)
     messages: list[dict[str, Any]] = [{"role": "user", "content": first_message(test_ids)}]
     draft = Draft()
-    usage = Usage()
-    start = time.monotonic()
-    turns = 0
     finished = False
-    exit_reason = "budget_turns"
+
+    def run_call(call: ToolCall, turn: int) -> ToolOutcome:
+        nonlocal finished
+        out, is_error, clean = _apply(draft, task_root, test_ids, call)
+        if call.name == "finish":
+            finished = clean
+        elif call.name in ("set_goals", "add_facts", "remove_facts"):
+            finished = False  # an edit after a clean finish needs a new check
+        return ToolOutcome(out[:TOOL_OUTPUT_LIMIT], is_error)
+
     with transcript_path.open("w") as transcript:
-
-        def record(event: dict[str, Any]) -> None:
-            transcript.write(json.dumps(event, default=_jsonable) + "\n")
-
+        record = recorder(transcript)
         record({"type": "system", "text": system})
         record({"type": "user", "text": messages[0]["content"]})
-        while turns < budget.max_turns:
-            if time.monotonic() - start > budget.max_wall_clock_s:
-                exit_reason = "timeout"
-                break
-            if usage.output_tokens >= budget.max_output_tokens:
-                exit_reason = "budget_tokens"
-                break
-            if usage.cost_usd >= budget.max_cost_usd:
-                exit_reason = "budget_cost"
-                break
-            try:
-                resp = llm.complete(model=model, system=system, messages=messages, tools=TOOLS)
-            except Exception as e:  # noqa: BLE001 - keep whatever draft exists for review
-                record({"type": "error", "error": f"{type(e).__name__}: {e}"})
-                exit_reason = "error"
-                break
-            turns += 1
-            usage.add(resp.usage)
-            record(
-                {
-                    "type": "assistant",
-                    "turn": turns,
-                    "content": resp.raw_content,
-                    "stop_reason": resp.stop_reason,
-                    "usage": asdict(resp.usage),
-                }
-            )
-            messages.append({"role": "assistant", "content": resp.raw_content})
-            if resp.stop_reason == "refusal":
-                exit_reason = "error"
-                break
-            if not resp.tool_calls:
-                exit_reason = "done" if finished else "stopped_before_finish"
-                break
-            results = []
-            for call in resp.tool_calls:
-                out, is_error, clean = _apply(draft, task_root, test_ids, call)
-                if call.name == "finish":
-                    finished = clean
-                elif call.name in ("set_goals", "add_facts", "remove_facts"):
-                    finished = False  # an edit after a clean finish needs a new check
-                results.append(
-                    {
-                        "type": "tool_result",
-                        "tool_use_id": call.id,
-                        "content": out[:TOOL_OUTPUT_LIMIT],
-                        "is_error": is_error,
-                    }
-                )
-            record({"type": "tool_results", "turn": turns, "content": results})
-            messages.append({"role": "user", "content": results})
+        loop = run_tool_loop(
+            llm=llm,
+            model=model,
+            system=system,
+            tools=TOOLS,
+            messages=messages,
+            budget=budget,
+            record=record,
+            run_call=run_call,
+        )
+    exit_reason = loop.exit_reason
+    if exit_reason == "done" and not finished:
+        exit_reason = "stopped_before_finish"
     return ExtractionResult(
-        draft, draft.check(test_ids), exit_reason, turns, usage, round(time.monotonic() - start, 2)
+        draft, draft.check(test_ids), exit_reason, loop.turns, loop.usage, loop.wall_s
     )

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from typing import Any
 
 from hippo.extract.agent import DraftFact
 from hippo.extract.checks import CheckReport
@@ -82,8 +83,8 @@ def render_review(
     facts: list[DraftFact],
     report: CheckReport,
     exit_reason: str,
-    judge_implied: dict[str, dict] | None,
-    judge_interface: dict[str, dict] | None,
+    judge_implied: dict[str, dict[str, Any]] | None,
+    judge_interface: dict[str, dict[str, Any]] | None,
 ) -> str:
     r1_note = (
         "`r1` was filled in by the judge model; do not change it. You fill in `r2`."

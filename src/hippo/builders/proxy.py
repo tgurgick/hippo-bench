@@ -298,9 +298,9 @@ def _make_handler(proxy: BuildProxy) -> type[BaseHTTPRequestHandler]:
                 return self._refuse(
                     400, "invalid_request_error", f"hippo build budget exhausted ({reason})"
                 )
-            self._forward(target.path, target.query, body, bool(payload.get("stream")))
+            self._forward(target.path, target.query, body)
 
-        def _forward(self, path: str, query: str, body: bytes, streaming: bool) -> None:
+        def _forward(self, path: str, query: str, body: bytes) -> None:
             counted = path == MESSAGES_PATH
             headers = {
                 name: value

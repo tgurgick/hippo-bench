@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
@@ -113,14 +114,14 @@ def load_task(root: Path) -> Task:
 
 
 def task_dir(ref: str, tasks_dir: Path = Path("tasks")) -> Path:
-    """Where an ingested task lives: ``repo:foo`` -> ``tasks/foo``, ``prdbench:7`` ->
-    ``tasks/prdbench_7``."""
+    """Where an ingested task lives: ``repo:foo`` -> ``tasks/foo``.
+
+    ``repo`` is the only source that ingests anything (PRDBench is ruled out, D-024).
+    """
     kind, _, value = ref.partition(":")
     if kind == "repo":
         return Path(tasks_dir) / value
-    if kind == "prdbench":
-        return Path(tasks_dir) / f"prdbench_{value}"
-    raise ValueError(f"unknown task source {kind!r} in {ref!r}; use path:, repo: or prdbench:")
+    raise ValueError(f"unknown task source {kind!r} in {ref!r}; use path: or repo:")
 
 
 def resolve_task(ref: str, tasks_dir: Path = Path("tasks")) -> Task:
@@ -140,23 +141,35 @@ def resolve_task(ref: str, tasks_dir: Path = Path("tasks")) -> Task:
     return load_task(root)
 
 
-def validate_task(task: Task) -> list[str]:
+def fact_problems(
+    goals: Sequence[Goal], facts: Sequence[Fact], implied_ids: Collection[str]
+) -> list[str]:
+    """The rules every fact inventory obeys, as a draft and once approved.
+
+    ``implied_ids`` are the facts treated as goal-implied: candidates while a draft is
+    under review, the facts marked ``goal_implied`` afterwards.
+    """
     problems: list[str] = []
-    goal_ids = {g.id for g in task.goals}
-    if not 1 <= len(task.goals) <= 3:
-        problems.append("a task needs 1-3 goals")
+    goal_ids = {g.id for g in goals}
+    if not 1 <= len(goals) <= 3:
+        problems.append(f"a task needs 1-3 goals, found {len(goals)}")
     implied_tests: set[str] = set()
     stated_tests: set[str] = set()
-    for f in task.facts:
+    for f in facts:
+        implied = f.id in implied_ids
         if not f.goal_ids or not set(f.goal_ids) <= goal_ids:
-            problems.append(f"{f.id} links to no known goal")
-        if f.goal_implied and f.category == "interface":
+            problems.append(f"{f.id} links to no known goal; the goals may be incomplete")
+        if implied and f.category == "interface":
             problems.append(f"{f.id}: interface facts are never goal-implied")
-        if f.goal_implied and f.priority == "could":
+        if implied and f.priority == "could":
             problems.append(f"{f.id}: goal-implied facts are must or should only")
         if f.testable and not f.test_ids:
             problems.append(f"{f.id} is testable but maps to no test")
-        (implied_tests if f.goal_implied else stated_tests).update(f.test_ids)
+        (implied_tests if implied else stated_tests).update(f.test_ids)
     for t in sorted(implied_tests & stated_tests):
         problems.append(f"test {t} maps to both goal-implied and other facts")
     return problems
+
+
+def validate_task(task: Task) -> list[str]:
+    return fact_problems(task.goals, task.facts, {f.id for f in task.facts if f.goal_implied})

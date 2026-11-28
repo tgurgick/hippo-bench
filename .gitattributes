@@ -1,2 +1,9 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+
+# Scenario approvals are bound to content hashes, so these trees must check out
+# byte-identical everywhere. text=auto leaves binary files alone.
+tests/fixtures/** text=auto eol=lf
+pilot_tasks/** text=auto eol=lf
+scenarios/** text=auto eol=lf
+formats/** text=auto eol=lf

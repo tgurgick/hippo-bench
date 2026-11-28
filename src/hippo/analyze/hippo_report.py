@@ -1,7 +1,8 @@
 """HiPPO report sections and charts (SPEC §3.9.8, §3.11, §3.13).
 
 ``sections`` is the hook the analysis report calls. Each section covers one measure in
-one condition; there is a leaderboard per condition and no composite anywhere.
+one condition; the leaderboard here is the hippo condition's own and there is no
+composite anywhere.
 """
 
 from __future__ import annotations
@@ -89,18 +90,16 @@ def _line_chart(
     _save(fig, ax, path)
 
 
-def _leaderboards(rows: list[Row]) -> list[tuple[str, str]]:
-    out = []
-    for condition in ("clean", "hippo"):
-        board = M.leaderboard(rows, condition)
-        if not board:
-            continue
-        ranked = sorted(board.items(), key=lambda kv: -(kv[1]["must_pass_rate"] or 0.0))
-        body = [[f, _fmt(int(v["builds"] or 0)), _fmt(v["must_pass_rate"])] for f, v in ranked]
-        note = "Must-fact pass rate in this condition only. Conditions are not combined."
-        table = _table(["format", "builds", "must-fact pass rate"], body)
-        out.append((f"Leaderboard: {condition} condition", f"{note}\n\n{table}"))
-    return out
+def _leaderboard(rows: list[Row]) -> list[tuple[str, str]]:
+    """The hippo condition's own leaderboard. The clean one is in the main report."""
+    board = M.leaderboard(rows, "hippo")
+    if not board:
+        return []
+    ranked = sorted(board.items(), key=lambda kv: -(kv[1]["must_pass_rate"] or 0.0))
+    body = [[f, _fmt(int(v["builds"] or 0)), _fmt(v["must_pass_rate"])] for f, v in ranked]
+    note = "Must-fact pass rate in this condition only. Conditions are not combined."
+    table = _table(["format", "builds", "must-fact pass rate"], body)
+    return [("Leaderboard: hippo condition", f"{note}\n\n{table}")]
 
 
 def _ambiguity(rows: list[Row], out_dir: Path) -> list[tuple[str, str]]:
@@ -287,7 +286,7 @@ def sections(rows: list[dict[str, Any]], out_dir: Path) -> list[tuple[str, str]]
     if not any(r.get("condition") == "hippo" or r.get("spec_score") for r in rows):
         return []
     return [
-        *_leaderboards(rows),
+        *_leaderboard(rows),
         *_ambiguity(rows, out_dir),
         *_calibration(rows, out_dir),
         *_deference(rows, out_dir),

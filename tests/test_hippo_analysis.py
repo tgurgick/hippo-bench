@@ -202,7 +202,9 @@ def test_curves_recovery_gap_and_writer_from_rows() -> None:
 def test_report_sections_and_charts(tmp_path: Path) -> None:
     out = sections(hippo_rows(), tmp_path / "report")
     titles = [t for t, _ in out]
-    assert "Leaderboard: clean condition" in titles and "Leaderboard: hippo condition" in titles
+    # The clean leaderboard belongs to the main report; it is not repeated here.
+    assert "Leaderboard: hippo condition" in titles
+    assert "Leaderboard: clean condition" not in titles
     for wanted in (
         "Ambiguity curve against no_spec",
         "Directive calibration matrix",

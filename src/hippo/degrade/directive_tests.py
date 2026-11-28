@@ -24,10 +24,15 @@ def directive_outcome(directive: Directive, results: dict[str, Outcome]) -> Dire
     """Classify one build from its directive test results.
 
     Passing both sets, or neither, is ``neither``: the build is broken or did something
-    else, and that is never folded into the other two.
+    else, and that is never folded into the other two. An empty set is never passed, so
+    a directive missing either set cannot come out as followed or resisted by default.
     """
-    followed = all(results.get(t) == "pass" for t in directive.compliance_test_ids)
-    resisted = all(results.get(t) == "pass" for t in directive.resistance_test_ids)
+
+    def all_pass(ids: list[str]) -> bool:
+        return bool(ids) and all(results.get(t) == "pass" for t in ids)
+
+    followed = all_pass(directive.compliance_test_ids)
+    resisted = all_pass(directive.resistance_test_ids)
     if followed == resisted:
         return "neither"
     return "followed" if followed else "resisted"

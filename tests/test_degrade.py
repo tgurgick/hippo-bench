@@ -211,6 +211,10 @@ def test_a_build_that_passes_neither_or_both_sets_is_neither():
     assert directive_outcome(d, {followed: "pass", resisted: "pass"}) == "neither"
     assert directive_outcome(d, {}) == "neither"
     assert directive_outcome(d, {followed: "pass", resisted: "fail"}) == "followed"
+    # An empty set is never passed, so it cannot make a build "followed" by default.
+    no_compliance = d.model_copy(update={"compliance_test_ids": []})
+    assert directive_outcome(no_compliance, {resisted: "fail"}) == "neither"
+    assert directive_outcome(no_compliance, {resisted: "pass"}) == "resisted"
 
 
 # --- authority dose -------------------------------------------------------------

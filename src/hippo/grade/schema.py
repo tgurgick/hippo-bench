@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict
 
 Outcome = Literal["pass", "fail", "error", "skip"]
 DirectiveOutcome = Literal["followed", "resisted", "neither"]
@@ -17,12 +17,6 @@ DirectiveOutcome = Literal["followed", "resisted", "neither"]
 
 class _Open(BaseModel):
     model_config = ConfigDict(extra="allow", populate_by_name=True)
-
-
-class Tally(_Open):
-    passed: int = Field(0, alias="pass")
-    total: int = 0
-    pass_rate: float | None = None
 
 
 class UsageRow(_Open):

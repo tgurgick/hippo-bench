@@ -181,7 +181,15 @@ All entries below come from the pre-build design review on 2026-11-28. Entries m
 - Stage commands live in `src/hippo/commands/<name>.py` and mock-model modes in `src/hippo/llm/mocks/<kind>.py`, so stages can be added without editing shared files.
 - `STANDARDS.md` is the checklist a recurring review pass applies (security, cost, measurement integrity, code quality, dependencies, direction).
 
+## D-031 · 2026-11-28 · Review cleanup: the few changes that are not pure refactors
+- **Writer guidance.** The `hippo` writer is given each format's `outline.md` only. `render_prompt.md` is written for the renderer ("rewrite the skeleton below", "do not add requirements") and does not fit a writer with no skeleton. The written-spec key changes with it, so earlier written specs are not reused. `write/system.md` is untouched. This closes the open item below.
+- **Directive outcomes.** One rule, in `degrade/directive_tests.py::directive_outcome`: passing both test sets, or having an empty set, is `neither`. The scenario check used to let an empty set count as passed.
+- **Extraction failures.** A provider or transport error during `hippo extract` now propagates, as it does in the `bare` builder, so the store keeps no artifact and the run is retried. `error` is left for a refusal.
+- **Trajectory unpacking.** Snapshots are unpacked by reading blobs (`git ls-tree` and `cat-file`), not `git archive`, which honours an in-tree `export-ignore` and would let a build hide files from its own trajectory.
+- **HiPPO report.** It no longer repeats the clean-condition leaderboard; the main report owns it.
+- **`task_dir`.** The `prdbench:` branch is gone: the source refuses every ingest (D-024), so no such task can exist. The adapter and the `hippo ingest prdbench` path stay.
+
 ---
 
 ## Open, not yet decided
-- **Writer guidance per format.** Format plugins have a `render_prompt.md` written for turning facts into a spec. The `hippo` writer needs format guidance that doesn't mention facts. Likely a second file per plugin; decide in M9.
+- Nothing at the moment.
