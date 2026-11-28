@@ -1,4 +1,4 @@
-id: pilot_logsift
+id: logsift
 language: python
 test_cmd: "python -m pytest {tests_dir} -q -p no:cacheprovider --junitxml={junit}"
 entrypoints: ["python -m logsift"]
