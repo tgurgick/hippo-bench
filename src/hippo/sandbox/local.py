@@ -11,6 +11,8 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
+from collections.abc import Callable
 from pathlib import Path
 
 from hippo.sandbox.base import ExecResult
@@ -37,6 +39,7 @@ class LocalSandbox:
         timeout_s: int = 120,
         cwd: str | None = None,
         env: dict[str, str] | None = None,
+        on_output: Callable[[str], None] | None = None,
     ) -> ExecResult:
         bin_dir = str(Path(sys.executable).parent)
         full_env = {
@@ -45,6 +48,8 @@ class LocalSandbox:
             "PYTHONDONTWRITEBYTECODE": "1",
             **(env or {}),
         }
+        if on_output is not None:
+            return self._exec_streaming(command, cwd, full_env, timeout_s, on_output)
         try:
             proc = subprocess.run(
                 ["bash", "-c", command],
@@ -57,6 +62,43 @@ class LocalSandbox:
         except subprocess.TimeoutExpired:
             return ExecResult(124, "command timed out", timed_out=True)
         return ExecResult(proc.returncode, proc.stdout + proc.stderr)
+
+    def _exec_streaming(
+        self,
+        command: str,
+        cwd: str | None,
+        env: dict[str, str],
+        timeout_s: int,
+        on_output: Callable[[str], None],
+    ) -> ExecResult:
+        proc = subprocess.Popen(
+            ["bash", "-c", command],
+            cwd=cwd or self.path("workspace"),
+            env=env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+        )
+        timed_out = threading.Event()
+
+        def kill() -> None:
+            timed_out.set()
+            proc.kill()
+
+        timer = threading.Timer(timeout_s, kill)
+        timer.start()
+        chunks: list[str] = []
+        try:
+            assert proc.stdout is not None
+            for line in proc.stdout:
+                chunks.append(line)
+                on_output(line)
+            proc.wait()
+        finally:
+            timer.cancel()
+        if timed_out.is_set():
+            return ExecResult(124, "".join(chunks), timed_out=True)
+        return ExecResult(proc.returncode, "".join(chunks))
 
     def write_text(self, path: str, content: str) -> None:
         p = self._resolve(path)

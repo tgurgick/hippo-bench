@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
@@ -30,7 +31,10 @@ class Sandbox(Protocol):
         timeout_s: int = 120,
         cwd: str | None = None,
         env: dict[str, str] | None = None,
-    ) -> ExecResult: ...
+        on_output: Callable[[str], None] | None = None,
+    ) -> ExecResult:
+        """Run a shell command. ``on_output`` receives output chunks as they arrive."""
+        ...
 
     def write_text(self, path: str, content: str) -> None: ...
 
