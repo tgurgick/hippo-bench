@@ -162,6 +162,25 @@ All entries below come from the pre-build design review on 2026-11-28. Entries m
 - **Cost:** `hippo extract` has `--estimate`, a per-task cap (`max_cost_usd`, agent plus judge) and the same 40% placeholder for the expected figure.
 - **Mock:** `extract:<task dir>` replays a hand-written inventory through the agent's tools; `verdict:yes|no` is a fixed judge.
 
+## D-028 · 2026-11-28 · M3–M11 built in parallel, ahead of the live exit criteria
+- **Issue:** CLAUDE.md says one milestone at a time, each exit criterion met before the next. Your instruction was to complete and push every milestone with agents working in parallel. Several exit criteria need a live model, a person, or a paid run (M1's live build, M2's and M8's review gates, the M7 and M10 pilots, M11's run).
+- **Decision:** every milestone's code is built and tested against the mock provider, in parallel work streams with disjoint files, then merged. A milestone's box in CLAUDE.md is ticked only when its exit criterion was actually met; the rest say "built, not yet run live".
+- **Rationale:** the stages depend on each other only through a few shared models (the experiment config, the grade row, the scenario manifest, the change-request layout), which were fixed first. Nothing paid is run without you.
+
+## D-029 · 2026-11-28 · Five original pilot tasks (your call)
+- **Issue:** D-024 left the pilot's task source open: real repos you name, or original tasks. You haven't chosen, and the pilot configs need tasks to point at.
+- **Decision:** five hand-written tasks in `pilot_tasks/` (`ledgerly`, `slotbook`, `logsift`, `stockroom`, `pollbox`), in the toy task's style but larger, each with a reference, hidden tests, a scripted partial build and one change request. Experiments reference them as `path:pilot_tasks/<id>`.
+- **Rationale:** original tasks can't have been memorized, so they need no obfuscation or probe to be trusted. The `repo` adapter stays for real repos.
+- **Needs you:** these were written by a model, including which facts count as goal-implied. SPEC §3.2 wants two independent reviewers for that. Read each task's `goals.json` and `facts.jsonl` before trusting pilot numbers.
+
+## D-030 · 2026-11-28 · Config additions beyond SPEC §4
+- `profiles: [standard, tight]` selects budget profiles; `tight` holds the calibration fraction, an optional fixed turn count, and its own seed count.
+- `clarify` accepts SPEC's bare boolean or a block with `max_questions` and the stakeholder model.
+- `fidelity`, `trajectory` and `rubric` are off by default, so a minimal config runs only the standard build. The pilot configs turn them on.
+- `conditions` is `clean` and/or `hippo`; the ingredient track's `hippo_L1` is written as `conditions: [hippo]` with `levels: [L1]`.
+- Stage commands live in `src/hippo/commands/<name>.py` and mock-model modes in `src/hippo/llm/mocks/<kind>.py`, so stages can be added without editing shared files.
+- `STANDARDS.md` is the checklist a recurring review pass applies (security, cost, measurement integrity, code quality, dependencies, direction).
+
 ---
 
 ## Open, not yet decided

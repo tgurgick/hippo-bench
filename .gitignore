@@ -16,3 +16,6 @@ tasks/
 # never commit secrets
 .env
 .env.*
+
+# agent worktrees
+.claude/worktrees/
