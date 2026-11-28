@@ -12,7 +12,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from hippo.extract.judge import BudgetExceeded, _json_reply
+from hippo.extract.judge import BudgetExceeded, json_reply
 from hippo.grade.hygiene import read_text_file, workspace_files
 from hippo.grade.schema import RubricRow
 from hippo.llm.base import LLMClient, Usage, cost_usd
@@ -86,7 +86,7 @@ def ask_json(
         max_tokens=MAX_TOKENS,
     )
     try:
-        reply = _json_reply(resp.text)
+        reply = json_reply(resp.text)
     except ValueError:
         return None, resp.usage
     return (reply if isinstance(reply, dict) else None), resp.usage

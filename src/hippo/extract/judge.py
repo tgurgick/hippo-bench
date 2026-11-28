@@ -36,7 +36,7 @@ class InterfaceReply(BaseModel):
     reason: str = ""
 
 
-def _json_reply(text: str) -> dict[str, Any]:
+def json_reply(text: str) -> dict[str, Any]:
     m = re.search(r"\{.*\}", text, re.S)
     if not m:
         raise ValueError(f"judge reply holds no JSON object: {text[:200]!r}")
@@ -52,7 +52,7 @@ def _ask(
         model=model, system=system, messages=[{"role": "user", "content": user}], max_tokens=2000
     )
     usage.add(resp.usage)
-    return _json_reply(resp.text)
+    return json_reply(resp.text)
 
 
 def review_goal_implied(
