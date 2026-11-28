@@ -1,0 +1,21 @@
+id: cr1
+text: |
+  In last month's incident review we found a dashboard job that had been running on a
+  half-written log for a week: logsift skipped most of the file, exited 0, and nobody read
+  the warning. A run that skipped input must not look like a clean run.
+
+  When any malformed line was skipped, logsift must now exit with code 3. It still prints
+  all the output it would have printed. Runs that skip nothing still exit 0.
+
+  Replace the single total on stderr with one line for each file that had malformed
+  lines, in the order the files were given: `malformed lines skipped in FILE: N`. Files
+  with none are not mentioned.
+
+  Add an `--ignore-malformed` option to both commands for people who know their logs are
+  dirty: with it, malformed lines are skipped without any message and the exit code is 0.
+
+  `--strict` keeps working exactly as it does today.
+changed_fact_ids: ["F-015"]
+removed_test_ids:
+  - "test_logsift.py::test_malformed_line_skipped"
+  - "test_logsift.py::test_malformed_count_reported"

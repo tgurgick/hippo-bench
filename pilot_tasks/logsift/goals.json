@@ -1,0 +1,20 @@
+[
+  {
+    "id": "G-1",
+    "statement": "An on-call engineer at Kestrel Yard can trust what logsift shows during an incident: a filtered view or a count reflects every record in the files that answers the question asked, no more and no fewer.",
+    "success_metric": "On replayed incident logs, zero matching records are missing from a view or a count, and zero non-matching records are included.",
+    "rationale": "Incident decisions are made on these numbers; an error that was silently left out sends the engineer looking in the wrong service."
+  },
+  {
+    "id": "G-2",
+    "statement": "One bad line never stops an investigation, and never goes unnoticed: the engineer still gets the answer from the good records and knows that some input was not used.",
+    "success_metric": "Zero investigations blocked by a corrupt log line, and zero runs that skipped input without saying so.",
+    "rationale": "Logs written during a crash are exactly the ones with half-written lines, and they are also the ones people most need to read."
+  },
+  {
+    "id": "G-3",
+    "statement": "Output drops straight into a shell pipeline: the line-oriented tools people already use downstream see one record, or one bucket, per line.",
+    "success_metric": "Counting or sorting logsift output with standard line tools gives the same number of items as logsift reported.",
+    "rationale": "The tool is used in ad-hoc pipelines at 03:00; output that needs special handling gets mis-counted."
+  }
+]

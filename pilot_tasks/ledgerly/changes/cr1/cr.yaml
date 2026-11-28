@@ -1,0 +1,21 @@
+id: cr1
+text: |
+  Our bank has started converting card payments itself, and its rounding does not always
+  agree with ours, so the nightly reconciliation is full of one-cent mismatches.
+
+  Please add a `--tolerance AMOUNT` option to `reconcile` (default `0.00`). A ledger entry
+  and a bank row can match when their amounts differ by no more than the tolerance; the
+  date window still applies. When more than one bank row qualifies for an entry, prefer
+  the smallest amount difference, then the closest date, then the row that comes first in
+  the bank file. A tolerance that is negative or not a number is a usage error with a
+  message containing `invalid tolerance`.
+
+  Each matched pair in the JSON report gets a `delta` field: the bank amount minus the
+  ledger amount, as a two-decimal string (`"0.00"` for an exact match).
+
+  Separately: duplicates must still be reported, but they should no longer make the run
+  exit with 1 on their own. Only an unmatched ledger entry or an unmatched bank row does.
+changed_fact_ids: ["F-011", "F-013"]
+removed_test_ids:
+  - "test_ledgerly.py::test_exit_one_on_duplicate"
+  - "test_ledgerly.py::test_json_matched_pairs"
