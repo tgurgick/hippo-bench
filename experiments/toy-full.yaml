@@ -1,0 +1,42 @@
+# Every clean-condition feature on the toy task, in the real Docker sandbox, with the
+# mock provider standing in for every model. It costs nothing and needs no API key.
+#
+# On: both budget profiles (tight at a fixed turn count, so no calibration pass is
+# needed), a change-request phase after each standard build, clarify mode, the fidelity
+# gate, trajectory, the rubric and drift judges, and five standard seeds so swirl is
+# computed.
+#
+# The two scripted "builders" each ask the stakeholder three questions, then write
+# their code: one a complete implementation that also handles the change request, the
+# other a naive one that misses both goal-implied facts and botches the change.
+name: toy-full
+tasks: ["path:tests/fixtures/toy_task"]
+formats: [raw_facts, classic_prd, prfaq]
+interface_policy: verbatim_appendix
+renderer: {provider: mock, model: mock-echo}
+# One mock judge answers the fidelity gate ("literal") and the rubric and drift checks ("met").
+judge: {provider: mock, model: "judge:literal|met"}
+builders:
+  - name: bare
+    provider: mock
+    model: "build:initial=tests/fixtures/toy_task/reference,cr=tests/fixtures/toy_task/changes/cr1/reference_overlay,questions=tests/fixtures/toy_task/mock_builds/questions.txt"
+  - name: bare
+    provider: mock
+    model: "build:initial=tests/fixtures/toy_task/mock_builds/partial,cr=tests/fixtures/toy_task/mock_builds/cr1_hasty,questions=tests/fixtures/toy_task/mock_builds/questions.txt"
+seeds: 5
+budget: {max_turns: 20, max_output_tokens: 50000, max_wall_clock_s: 600, max_cost_usd: 1}
+max_cost_usd: 1
+concurrency: 4
+snapshot_every_turns: 1
+sandbox: docker
+
+profiles: [standard, tight]
+tight: {max_turns: 4, seeds: 2}
+change_requests: {enabled: true, budget: {max_turns: 10}}
+clarify:
+  enabled: true
+  max_questions: 3
+  stakeholder: {provider: mock, model: "stakeholder:toy"}
+fidelity: {enabled: true}
+trajectory: true
+rubric: true

@@ -131,8 +131,12 @@ def grade_trajectory(
     *,
     max_turns: int,
     env: dict[str, Any],
+    through_turn: int | None = None,
 ) -> TrajectoryRow:
     """Must-fact pass rate at every snapshot of one run.
+
+    ``through_turn`` leaves out later snapshots: those of a change-request phase, which
+    the original tests do not describe.
 
     ``max_turns`` is the build's turn budget. ``env`` names what the tests run in (the
     sandbox kind and image) and is part of the cache key. Turn counts are as fine as
@@ -144,6 +148,8 @@ def grade_trajectory(
     points: list[TrajectoryPoint] = []
     first: int | None = None
     for snap in list_snapshots(repo):
+        if through_turn is not None and snap.turn > through_turn:
+            break
         results = snapshot_results(task, repo, snap, sandbox_factory, store, env)
         rate = fact_scores(task, results)["facts"]["must"]["pass_rate"]
         points.append(TrajectoryPoint(turn=snap.turn, must_pass_rate=rate))

@@ -1,0 +1,35 @@
+# A dress rehearsal of the clean pilot on the five pilot tasks, in Docker, with the mock
+# provider standing in for every model. It costs nothing and needs no API key. It
+# checks that every task renders, builds, grades and reports; its numbers mean nothing.
+#
+# The two scripted "builders" read the spec's interface appendix to tell which task
+# they are on, then replay that task's reference (and its change-request overlay) or
+# its partial build.
+name: pilot-mock
+tasks:
+  - "path:pilot_tasks/ledgerly"
+  - "path:pilot_tasks/slotbook"
+  - "path:pilot_tasks/logsift"
+  - "path:pilot_tasks/stockroom"
+  - "path:pilot_tasks/pollbox"
+formats: [raw_facts, classic_prd, prfaq]
+interface_policy: verbatim_appendix   # the scripted builders need the appendix
+renderer: {provider: mock, model: mock-echo}
+judge: {provider: mock, model: "judge:literal|met"}
+builders:
+  - {name: bare, provider: mock, model: "taskscript:pilot_tasks|reference|changes/cr1/reference_overlay"}
+  - {name: bare, provider: mock, model: "taskscript:pilot_tasks|mock_builds/partial"}
+seeds: 1
+swirl_seeds: 5            # standard budget only
+budget: {max_turns: 20, max_output_tokens: 50000, max_wall_clock_s: 600, max_cost_usd: 1}
+max_cost_usd: 1
+concurrency: 6
+snapshot_every_turns: 1
+sandbox: docker
+
+profiles: [standard, tight]
+tight: {max_turns: 3, seeds: 1}
+change_requests: {enabled: true, budget: {max_turns: 10}}
+fidelity: {enabled: true}
+trajectory: true
+rubric: true

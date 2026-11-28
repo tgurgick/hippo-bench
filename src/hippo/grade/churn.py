@@ -101,16 +101,25 @@ def _is_code(path: str) -> bool:
     return rel.parts[:1] == (SNAPSHOT_ROOT,) and is_code_path(PurePosixPath(*rel.parts[1:]))
 
 
-def compute_churn(run_dir: Path) -> ChurnRow:
+def compute_churn(
+    run_dir: Path, *, after_turn: int | None = None, through_turn: int | None = None
+) -> ChurnRow:
     """Rework across a run's snapshots: code lines deleted or rewritten after an
-    earlier snapshot added them, over code lines in the final snapshot."""
+    earlier snapshot added them, over code lines in the final snapshot.
+
+    ``through_turn`` stops at that turn (the initial build, when a change request
+    followed it). ``after_turn`` counts only later snapshots, against the workspace as
+    it stood at that turn (the change-request phase on its own).
+    """
     repo = snapshot_repo(run_dir)
-    snapshots = list_snapshots(repo)
+    snapshots = [s for s in list_snapshots(repo) if through_turn is None or s.turn <= through_turn]
+    baseline = [s for s in snapshots if after_turn is not None and s.turn <= after_turn]
+    snapshots = snapshots[len(baseline) :]
     if not snapshots:
         return ChurnRow()
     empty = _empty_tree(repo)
     added = reworked = 0
-    previous = empty
+    previous = baseline[-1].tree if baseline else empty
     for snap in snapshots:
         for plus, minus, path in _numstat(repo, previous, snap.tree, renames=True):
             if _is_code(path):

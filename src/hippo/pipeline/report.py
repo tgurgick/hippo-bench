@@ -1,0 +1,120 @@
+"""What a run leaves in ``reports/<experiment>/<pass>/``: rows, config, summary, report."""
+
+from __future__ import annotations
+
+import json
+import subprocess
+from collections.abc import Mapping
+from pathlib import Path
+from typing import Any
+
+from hippo.config import dump_config
+from hippo.pipeline.context import RunContext
+from hippo.tasks import Task
+
+Row = dict[str, Any]
+SUMMARY_COLUMNS = (
+    "task",
+    "format",
+    "builder",
+    "model",
+    "budget_profile",
+    "builds",
+    "must_pass_rate",
+    "should_pass_rate",
+    "goal_implied_pass_rate",
+    "mean_turns",
+    "cost_usd",
+)
+
+
+def _git_sha() -> str:
+    try:
+        out = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True)
+        return out.stdout.strip() or "unknown"
+    except OSError:
+        return "unknown"
+
+
+def summarize(rows: list[Row]) -> list[Row]:
+    """Per task x format x builder model x budget profile. Each measure keeps its own
+    column and the two budget profiles their own rows; nothing is combined."""
+    groups: dict[tuple[str, str, str, str, str], list[Row]] = {}
+    for r in rows:
+        profile = r.get("budget_profile") or "standard"
+        key = (r["task"], r["format"], r["builder"], r["model"], profile)
+        groups.setdefault(key, []).append(r)
+
+    def mean(values: list[float | None]) -> float | None:
+        vals = [v for v in values if v is not None]
+        return round(sum(vals) / len(vals), 4) if vals else None
+
+    out = []
+    for (task, fmt, builder, model, profile), rs in sorted(groups.items()):
+        out.append(
+            {
+                "task": task,
+                "format": fmt,
+                "builder": builder,
+                "model": model,
+                "budget_profile": profile,
+                "builds": len(rs),
+                "must_pass_rate": mean([r["facts"]["must"]["pass_rate"] for r in rs]),
+                "should_pass_rate": mean([r["facts"]["should"]["pass_rate"] for r in rs]),
+                "goal_implied_pass_rate": mean([r["goal_implied"]["pass_rate"] for r in rs]),
+                "mean_turns": mean([float(r["usage"]["turns"]) for r in rs]),
+                "cost_usd": round(sum(r["usage"]["cost_usd"] for r in rs), 4),
+            }
+        )
+    return out
+
+
+def _fmt(v: Any) -> str:
+    return "n/a" if v is None else (f"{v:.2f}" if isinstance(v, float) else str(v))
+
+
+def summary_table(summary: list[Row]) -> str:
+    lines = ["| " + " | ".join(SUMMARY_COLUMNS) + " |", "|" + "---|" * len(SUMMARY_COLUMNS)]
+    lines += ["| " + " | ".join(_fmt(s[c]) for c in SUMMARY_COLUMNS) + " |" for s in summary]
+    return "\n".join(lines)
+
+
+def write_report(
+    ctx: RunContext,
+    rows: list[Row],
+    *,
+    planned: int,
+    tasks: Mapping[str, Task],
+    spec_texts: Mapping[tuple[str, str], str],
+) -> Path:
+    """Write ``results.jsonl``, the resolved config, the summary and the full analysis
+    report into the pass's report directory. The analysis is skipped when no build
+    finished, since it has nothing to analyse."""
+    cfg, ledger = ctx.cfg, ctx.ledger
+    out = ctx.store.named_dir("reports", cfg.name, ctx.pass_label)
+    summary = summarize(rows)
+    (out / "results.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+    (out / "summary.json").write_text(json.dumps(summary, indent=2))
+    (out / "resolved_config.yaml").write_text(dump_config(cfg))
+    (out / "summary.md").write_text(
+        f"# {cfg.name} ({ctx.pass_label})\n\n"
+        f"git: {_git_sha()}  |  builds: {len(rows)} of {planned} planned  |  "
+        f"spent this run: ${ledger.spent_usd - ledger.carried_usd:.4f}  |  "
+        f"spent on this pass so far: ${ledger.spent_usd:.4f} of ${ledger.cap_usd:.2f}\n\n"
+        "Must-fact, should-fact and goal-implied rates are separate measures, and the "
+        "standard and tight budgets are separate rows. Nothing here is combined.\n\n"
+        + summary_table(summary)
+        + "\n"
+    )
+    if rows:
+        from hippo.analyze.report import build_report
+
+        build_report(
+            rows,
+            out,
+            title=f"{cfg.name} ({ctx.pass_label})",
+            swirl_seeds=cfg.swirl_seeds or 5,
+            tasks=tasks,
+            spec_texts=spec_texts,
+        )
+    return out

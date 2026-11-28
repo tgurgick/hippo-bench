@@ -13,14 +13,15 @@ from typing import Any
 
 import typer
 
-from hippo.config import ExperimentConfig, ModelRef, load_config
+from hippo.config import ModelRef, load_config
 from hippo.grade import drift, rubric
 from hippo.grade.churn import compute_churn
 from hippo.grade.hygiene import check_hygiene
 from hippo.grade.trajectory import grade_trajectory
 from hippo.llm.base import LLMClient, get_client
 from hippo.sandbox.base import Sandbox
-from hippo.store import Store, hash_dir, hash_text
+from hippo.sandbox.factory import default_sandbox_factory
+from hippo.store import META, Store, hash_dir, hash_text
 from hippo.tasks import Task, resolve_task
 
 STAGE = "grade_extras"
@@ -30,25 +31,11 @@ EXTRAS = "extras.json"
 SURFACE_ALLOWANCE_CHARS = 4_000
 
 
-def sandbox_factory_for(cfg: ExperimentConfig) -> Callable[[], Sandbox]:
-    if cfg.sandbox == "local":
-        if cfg.uses_paid_api():
-            raise ValueError(
-                "sandbox 'local' has no isolation and may only be used with the mock provider"
-            )
-        from hippo.sandbox.local import LocalSandbox
-
-        return LocalSandbox
-    from hippo.sandbox.docker import DockerSandbox
-
-    return lambda: DockerSandbox(cfg.image)
-
-
-def judge_worst_case_usd(task: Task, workspace_dir: Path, judge: ModelRef | None) -> float:
-    """Upper bound for the two judge calls (rubric and drift) on one build."""
+def judge_bound_usd(task: Task, digest: str, judge: ModelRef | None) -> float:
+    """Upper bound for the two judge calls (rubric and drift) on a build with this code
+    digest. ``"x" * rubric.MAX_DIGEST_CHARS`` stands in for a build not made yet."""
     if judge is None:
         return 0.0
-    digest = rubric.code_digest(workspace_dir)
     total = rubric.worst_case_usd(
         judge.provider,
         judge.model,
@@ -61,6 +48,11 @@ def judge_worst_case_usd(task: Task, workspace_dir: Path, judge: ModelRef | None
         prompt_chars = len(rubric.PROMPT) + len(rubric.rubric_prompt(facts, digest))
         total += rubric.worst_case_usd(judge.provider, judge.model, prompt_chars)
     return total
+
+
+def judge_worst_case_usd(task: Task, workspace_dir: Path, judge: ModelRef | None) -> float:
+    """Upper bound for the two judge calls (rubric and drift) on one build."""
+    return judge_bound_usd(task, rubric.code_digest(workspace_dir), judge)
 
 
 def grade_extras(
@@ -112,6 +104,16 @@ def grade_extras(
         "churn": compute_churn(run_dir).model_dump(),
     }
     return extras, spent
+
+
+def built_by_mock(run_dir: Path) -> bool:
+    """Whether the run's own stored metadata says a mock builder made it. A run that
+    does not say (a bare directory, an older run) counts as built by a real model."""
+    meta_path = run_dir / META
+    if not meta_path.is_file():
+        return False
+    builder = json.loads(meta_path.read_text()).get("builder")
+    return isinstance(builder, dict) and builder.get("provider") == "mock"
 
 
 def _resolve_run(run: str, store: Store) -> Path:
@@ -172,8 +174,15 @@ def command(
     if not s.exists(STAGE, key):
         if worst > 0 and not yes:
             typer.confirm("This run makes paid API calls. Continue?", abort=True)
+        if cfg.sandbox == "local" and not built_by_mock(run_dir):
+            # The config is not the run: a real model's workspace must never execute
+            # on the host, whatever config it is graded with.
+            raise typer.BadParameter(
+                f"{run_dir.name} was not built by a mock builder (per its {META}); "
+                "grade it with sandbox 'docker', not 'local'"
+            )
         try:
-            factory = sandbox_factory_for(cfg)
+            factory = default_sandbox_factory(cfg)
         except ValueError as e:
             raise typer.BadParameter(str(e)) from e
         extras, spent = grade_extras(

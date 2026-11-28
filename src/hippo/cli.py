@@ -10,12 +10,13 @@ from pathlib import Path
 import typer
 
 from hippo.config import load_config
-from hippo.pipeline import estimate, plan, run_experiment, summarize, summary_table
 from hippo.store import Store
 
 app = typer.Typer(help="HIPPO-Bench: which words in a spec move the build.", no_args_is_help=True)
 
 STORE_OPT = typer.Option(Path("artifacts"), "--store", help="Artifact store root.")
+# What a config or a store that is not ready raises before any work starts.
+CONFIG_ERRORS = (ValueError, KeyError, LookupError, FileNotFoundError, NotImplementedError)
 
 
 @app.command()
@@ -31,16 +32,29 @@ def run(
     store: Path = STORE_OPT,
 ) -> None:
     """Run an experiment: render, build, grade, report."""
+    from hippo.pipeline import RunIncomplete, estimate, run_experiment, summarize, summary_table
+
     cfg = load_config(config)
-    est = estimate(cfg)
+    s = Store(store)
+    try:
+        est = estimate(cfg, s)
+    except CONFIG_ERRORS as e:
+        typer.echo(f"cannot estimate {cfg.name}: {e}")
+        raise typer.Exit(code=1) from e
     typer.echo(f"experiment: {cfg.name}  (pass: {pass_label})")
     typer.echo(est.render())
     if estimate_only:
         raise typer.Exit()
-    if est.worst_case_usd > 0 and not yes:
+    if cfg.uses_paid_api() and not yes:
         typer.confirm("This run makes paid API calls. Continue?", abort=True)
-    s = Store(store)
-    rows = run_experiment(cfg, s, pass_label=pass_label, echo=typer.echo)
+    try:
+        rows = run_experiment(cfg, s, pass_label=pass_label, echo=typer.echo)
+    except RunIncomplete as e:
+        typer.echo(str(e))
+        raise typer.Exit(code=1) from e
+    except (*CONFIG_ERRORS, RuntimeError) as e:
+        typer.echo(f"cannot run {cfg.name}: {e}")
+        raise typer.Exit(code=1) from e
     typer.echo("")
     typer.echo(summary_table(summarize(rows)))
     typer.echo(f"\nreport: {s.root / 'reports' / cfg.name / pass_label}")
@@ -48,11 +62,16 @@ def run(
 
 @app.command()
 def status(config: Path, pass_label: str = "main", store: Path = STORE_OPT) -> None:
-    """Show how much of an experiment's matrix has been graded."""
+    """Show progress across an experiment's matrix: specs rendered, cells built and graded."""
+    from hippo import pipeline
+
     cfg = load_config(config)
-    results = Store(store).root / "reports" / cfg.name / pass_label / "results.jsonl"
-    done = len(results.read_text().splitlines()) if results.exists() else 0
-    typer.echo(json.dumps({"experiment": cfg.name, "graded": done, "planned": len(plan(cfg))}))
+    try:
+        progress = pipeline.status(cfg, Store(store), pass_label)
+    except CONFIG_ERRORS as e:
+        typer.echo(f"cannot read the status of {cfg.name}: {e}")
+        raise typer.Exit(code=1) from e
+    typer.echo(json.dumps(progress, indent=2))
 
 
 TASKS_OPT = typer.Option(Path("tasks"), "--tasks-dir", help="Where ingested tasks live.")
