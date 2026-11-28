@@ -272,6 +272,17 @@ All entries below come from the pre-build design review on 2026-11-28. Entries m
 - **Live judge:** `claude-opus-5-5`, the same provider as the renderer, because only Anthropic prices are on file. SPEC §3.5 asks for a different model family where possible; add another provider's prices to switch.
 - **Pilot budget (your call):** `experiments/pilot.yaml` keeps SPEC's $1,500 cap. Its worst case is about $3,009 and its expected cost about $1,204, so a run that goes badly stops at the cap part-way through the matrix. Raise the cap or cut seeds before running if you want the full matrix guaranteed.
 
+## D-041 · 2026-11-28 · HiPPO condition, authority dose and ingredient track in the pipeline
+- **Spec-score judge independence blocks the live HiPPO configs (your call).** D-036 enforces SPEC §3.9.7's "different model family" as a different provider. Only Anthropic prices are on file, so `hippo-pilot.yaml`, `hippo-opinion.yaml` and `ingredients-v1.yaml` refuse to start, naming this and the missing scenarios; `--estimate` still prints. To run them, either add another provider's prices to `hippo.llm.base.PRICES` and set that judge, or tell me to relax the rule to "a different model" (a SPEC change).
+- **The pilot tasks have no scenarios.** They need a live degrader run and your approval per scenario (`hippo scenario <task>`, then `--validate`, `--review`, `--approve`). Until then the HiPPO configs run only on the toy task's golden scenarios.
+- **`hippo-pilot.yaml` is HiPPO-only, as PLAN M10a lists it (your call).** Without clean `raw_facts` rows in the same experiment there is no ceiling, so recovery is not reported, only the delta against `no_spec`. Add `clean` and `raw_facts` to that config if you want recovery.
+- **Authority dose:** spec-only rows (no build) carry the directive-handling score with speaker and force. Dose builds carry directive outcomes but no spec score. A base variant already built in the regular matrix is not rebuilt. Standard budget only. `no_spec` is never spec-scored.
+- **M10b wants the dose on 3 formats** but a config has one format list, so the dose runs on the config's formats. Use a separate config to narrow it.
+- **Ingredient track:** ablated and composed specs are clean-condition only; on the HiPPO side the written specs are tagged. The renderer model does the ablation rewrites. Composed specs are template-only and are not judged by the fidelity gate.
+- **`stressors` in a config is checked** only where a manifest can show it: wrong and decoy directives, scope creep, missing info.
+- **`ablate_formats` in `ingredients-v1.yaml` are placeholders** until the clean pilot names the top two formats.
+- **Golden specs:** the hand-written good, sycophantic and contrarian specs for the toy scenarios are in `tests/fixtures/toy_task/specs_golden/`. The test that classifies them uses scripted builds, so it proves the wiring, not how a model behaves. `hippo build` runs one of them with a live model for M9's exit check.
+
 ---
 
 ## Open, not yet decided
