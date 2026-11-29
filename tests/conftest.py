@@ -1,3 +1,18 @@
+import os
+
+# CLI output is asserted as plain text. CI sets GITHUB_ACTIONS, which makes typer and rich
+# emit colour codes and wrap at 80 columns; pin a plain, wide terminal before typer loads.
+os.environ.update(
+    {
+        "NO_COLOR": "1",
+        "TERM": "dumb",
+        "COLUMNS": "400",
+        "TERMINAL_WIDTH": "400",  # typer's own width setting, so long paths never wrap
+        "_TYPER_FORCE_DISABLE_TERMINAL": "1",
+    }
+)
+os.environ.pop("FORCE_COLOR", None)
+
 from pathlib import Path
 
 import pytest

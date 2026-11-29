@@ -74,31 +74,48 @@ def fit_mixed_model(builds: pd.DataFrame) -> MixedFit:
         return MixedFit(False, "not estimable: every fixed-effect term is missing or constant")
 
     formula = f"{OUTCOME} ~ {' + '.join(terms)}"
+    zero_variance = False
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            # Powell as the fallback: with no task-to-task variance the optimum sits on
-            # the boundary, where the gradient methods stop short.
             model = smf.mixedlm(formula, data, groups=data["task"])
-            result = model.fit(reml=True, method=["lbfgs", "powell"])
+            if np.linalg.matrix_rank(model.exog) < model.exog.shape[1]:
+                return MixedFit(
+                    False, "not estimable: the fixed-effect terms are collinear", formula
+                )
+            try:
+                # Powell as the fallback: with no task-to-task variance the optimum sits
+                # on the boundary, where the gradient methods stop short.
+                result = model.fit(reml=True, method=["lbfgs", "powell"])
+            except np.linalg.LinAlgError:
+                # At that boundary some platforms' linear algebra cannot invert the
+                # random-effect covariance at all. With zero task variance the mixed
+                # model is ordinary least squares, so fit that and say so.
+                ols = smf.ols(formula, data).fit()
+                params, errors, pvalues, zero_variance = ols.params, ols.bse, ols.pvalues, True
+            else:
+                if not result.converged or not np.isfinite(result.bse_fe).all():
+                    return MixedFit(
+                        False, "not estimable: the fit is singular or did not converge", formula
+                    )
+                params, errors, pvalues = result.fe_params, result.bse_fe, result.pvalues
+                zero_variance = float(result.cov_re.iloc[0, 0]) < 1e-8
     except (np.linalg.LinAlgError, ValueError) as e:
         return MixedFit(False, f"not estimable: {type(e).__name__}: {e}", formula)
-    if not result.converged or not np.isfinite(result.bse_fe).all():
-        return MixedFit(False, "not estimable: the fit is singular or did not converge", formula)
 
     exploratory = n_tasks < MIN_TASKS_FOR_TESTS
     coefficients = [
         {
             "term": _TERM.sub(r"format[\2 vs \1]", name),
-            "coef": float(result.fe_params[name]),
-            "std_err": float(result.bse_fe[name]),
+            "coef": float(params[name]),
+            "std_err": float(errors[name]),
             # No p-values below 10 tasks: the report makes no significance claims there.
-            "p_value": None if exploratory else float(result.pvalues[name]),
+            "p_value": None if exploratory else float(pvalues[name]),
         }
-        for name in result.fe_params.index
+        for name in params.index
     ]
     note = f"dropped: {'; '.join(dropped)}" if dropped else "all terms estimated"
-    if float(result.cov_re.iloc[0, 0]) < 1e-8:
+    if zero_variance:
         note += "; the task variance is estimated at zero"
     return MixedFit(
         True,

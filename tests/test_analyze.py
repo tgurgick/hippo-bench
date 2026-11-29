@@ -547,3 +547,20 @@ def test_analyze_command_on_the_toy_experiment(toy, toy_config, tmp_path):
 
     missing = CliRunner().invoke(app, [str(config), "--store", str(tmp_path / "empty")])
     assert missing.exit_code == 1 and "no graded rows" in missing.output
+
+
+def test_mixed_model_falls_back_when_the_boundary_fit_cannot_be_inverted(monkeypatch):
+    """Zero task variance makes some platforms' linear algebra raise (seen on Linux CI).
+    The fit must degrade to least squares and say so, not report "not estimable"."""
+    import numpy as np
+    from statsmodels.regression.mixed_linear_model import MixedLM
+
+    def singular(self, *args, **kwargs):
+        raise np.linalg.LinAlgError("Singular matrix")
+
+    monkeypatch.setattr(MixedLM, "fit", singular)
+    builds = builds_frame(synthetic_rows())
+    fit = fit_mixed_model(builds[builds["budget_profile"] == "standard"])
+    assert fit.estimable and "task variance is estimated at zero" in fit.note
+    assert "format[user_stories vs raw_facts]" in {c["term"] for c in fit.coefficients}
+    assert all(c["p_value"] is None for c in fit.coefficients)  # fewer than 10 tasks
