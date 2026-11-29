@@ -22,6 +22,7 @@ from hippo.grade.drift import judge_bound_usd, judge_worst_case_usd
 from hippo.pipeline.context import RunContext, make_context
 from hippo.pipeline.grade import cr_start_turn, depth_measures
 from hippo.pipeline.ledger import CapReached, PassBusy, run_lock
+from hippo.sandbox.factory import refuse_local_for_repo_task
 from hippo.store import META, Store, check_name, hash_dir, hash_text
 from hippo.tasks import Task, resolve_task
 
@@ -128,6 +129,10 @@ def command(
     if not s.exists(STAGE, key):
         if worst > 0 and not yes:
             typer.confirm("This run makes paid API calls. Continue?", abort=True)
+        try:
+            refuse_local_for_repo_task(cfg.sandbox, t)
+        except ValueError as e:
+            raise typer.BadParameter(str(e)) from e
         if cfg.sandbox == "local" and not built_by_mock(run_dir):
             # The config is not the run: a real model's workspace must never execute
             # on the host, whatever config it is graded with.

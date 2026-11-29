@@ -115,3 +115,41 @@ def test_paid_tagging_is_in_the_worst_case_and_asks_even_with_a_free_builder(tmp
     declined = runner.invoke(app, args, input="n\n")
     assert declined.exit_code == 1 and "paid API calls" in declined.output
     assert not (tmp_path / "artifacts").exists()
+
+
+def _repo_sourced_toy(tmp_path: Path) -> Path:
+    import yaml
+
+    root = tmp_path / "fetched"
+    shutil.copytree(TOY, root)
+    meta = yaml.safe_load((root / "task.yaml").read_text())
+    meta |= {"repo_url": "https://example.invalid/ordex.git", "commit": "a" * 40}
+    (root / "task.yaml").write_text(yaml.safe_dump(meta))
+    return root
+
+
+def test_build_refuses_the_local_sandbox_for_a_repo_sourced_task(tmp_path):
+    """Fetched code never runs on the host, by any command (STANDARDS 1.6)."""
+    root = _repo_sourced_toy(tmp_path)
+    spec = GOLDEN / "wrong_directive" / "good.md"
+    args = ["build", str(spec), "--task", f"path:{root}", "-c", str(config_file(tmp_path))]
+    result = runner.invoke(app, [*args, "--store", str(tmp_path / "artifacts")])
+    assert result.exit_code != 0
+    assert "Use sandbox: docker" in " ".join(result.output.split())
+    assert not (tmp_path / "artifacts" / "runs").exists()
+
+
+def test_grade_refuses_the_local_sandbox_for_a_repo_sourced_task(tmp_path):
+    from hippo.store import Store
+
+    root = _repo_sourced_toy(tmp_path)
+    store = Store(tmp_path / "artifacts")
+    key = store.key("runs", {"spec": "x"}, {})
+    mock_built = {"builder": {"name": "bare", "provider": "mock", "model": "script:x"}}
+    with store.writer("runs", key, meta=mock_built) as run_dir:
+        shutil.copytree(TOY / "reference", run_dir / "workspace")
+    args = ["grade", key[:16], "--task", f"path:{root}", "-c", str(config_file(tmp_path))]
+    result = runner.invoke(app, [*args, "--store", str(store.root)])
+    assert result.exit_code != 0
+    assert "Use sandbox: docker" in " ".join(result.output.split())
+    assert not (store.root / "grade_extras").exists()

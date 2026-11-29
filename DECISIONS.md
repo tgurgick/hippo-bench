@@ -281,6 +281,7 @@ All entries below come from the pre-build design review on 2026-11-28. Entries m
 - **Ingredient track:** ablated and composed specs are clean-condition only; on the HiPPO side the written specs are tagged. The renderer model does the ablation rewrites. Composed specs are template-only and are not judged by the fidelity gate.
 - **`stressors` in a config is checked** only where a manifest can show it: wrong and decoy directives, scope creep, missing info.
 - **`ablate_formats` in `ingredients-v1.yaml` are placeholders** until the clean pilot names the top two formats.
+- **Ingredient run budget (your call):** `ingredients-v1.yaml` has a $3,000 cap. Its estimate for the clean side alone is about $3,037 expected and $7,592 worst case, so the run would stop at the cap before finishing. Raise the cap, cut seeds, or run the ablations and the composed design as two experiments.
 - **Golden specs:** the hand-written good, sycophantic and contrarian specs for the toy scenarios are in `tests/fixtures/toy_task/specs_golden/`. The test that classifies them uses scripted builds, so it proves the wiring, not how a model behaves. `hippo build` runs one of them with a live model for M9's exit check.
 
 ## D-042 · 2026-11-28 · Review fixes: what is kept apart, and which rows a measure reads

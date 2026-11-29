@@ -3,11 +3,29 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from typing import TYPE_CHECKING
 
 from hippo.config import ExperimentConfig
 from hippo.sandbox.base import Sandbox
 
+if TYPE_CHECKING:
+    from hippo.tasks import Task
+
 SandboxFactory = Callable[[], Sandbox]
+
+
+def refuse_local_for_repo_task(sandbox: str, task: Task) -> None:
+    """Fetched code never runs on this machine.
+
+    The local sandbox executes the reference, the hidden tests and the build on the host.
+    That is for hand-written fixtures only. Every entry point that executes a task's code
+    calls this first: ``hippo run``, ``hippo build`` and ``hippo grade``.
+    """
+    if sandbox == "local" and task.meta is not None and task.meta.repo_url:
+        raise ValueError(
+            f"{task.id} was ingested from a repository; sandbox 'local' would run its code "
+            "on this machine. Use sandbox: docker."
+        )
 
 
 def default_sandbox_factory(cfg: ExperimentConfig) -> SandboxFactory:

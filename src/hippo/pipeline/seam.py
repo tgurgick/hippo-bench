@@ -9,6 +9,7 @@ from hippo.config import BuilderRef, Profile
 from hippo.pipeline.build import build_setup, ensure_build
 from hippo.pipeline.context import RunContext
 from hippo.pipeline.grade import ensure_grade
+from hippo.sandbox.factory import refuse_local_for_repo_task
 from hippo.tasks import Task
 
 # Row fields the pipeline sets itself, and names the store's metadata and logs use.
@@ -66,6 +67,7 @@ def build_and_grade(
     does not know (``hippo``, ``spec_score``, ``directives``), set them on the returned
     dict before it goes into ``results.jsonl``.
     """
+    refuse_local_for_repo_task(ctx.cfg.sandbox, task)  # before anything executes
     if "format" not in fields:
         raise ValueError("fields needs 'format': a format id, or 'no_spec'")
     clash = sorted(RESERVED_FIELDS & set(fields))
