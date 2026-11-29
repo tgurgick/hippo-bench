@@ -667,3 +667,24 @@ def test_grade_refuses_the_local_sandbox_for_a_run_no_mock_built(full, tmp_path)
         result = CliRunner().invoke(app, [*args, "--store", str(store.root)])
         assert result.exit_code != 0 and "not built by a mock builder" in result.output
     assert not (store.root / "grade_extras").exists()
+
+
+def test_the_local_sandbox_is_refused_for_a_repo_sourced_task(tmp_path, toy_config):
+    """Fetched code never runs on the host, even when every model is a mock."""
+    import shutil
+
+    import yaml
+    from conftest import TOY
+
+    from hippo.pipeline import run_experiment
+    from hippo.store import Store
+
+    root = tmp_path / "task"
+    shutil.copytree(TOY, root)
+    meta = yaml.safe_load((root / "task.yaml").read_text())
+    meta |= {"repo_url": "https://example.invalid/ordex.git", "commit": "a" * 40}
+    (root / "task.yaml").write_text(yaml.safe_dump(meta))
+    cfg = toy_config.model_copy(update={"tasks": [f"path:{root}"]})
+    with pytest.raises(ValueError, match="Use sandbox: docker"):
+        run_experiment(cfg, Store(tmp_path / "store"), echo=lambda _: None)
+    assert not (tmp_path / "store" / "runs").exists()

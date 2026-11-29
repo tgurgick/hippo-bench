@@ -39,6 +39,14 @@ def _preflight(ctx: RunContext, tasks: list[PlannedTask]) -> list[TaskScenarios]
     scenarios of each task (empty without the hippo condition)."""
     cfg = ctx.cfg
     for planned in tasks:
+        meta = planned.task.meta
+        if cfg.sandbox == "local" and meta is not None and meta.repo_url:
+            # The local sandbox runs the reference, the hidden tests and the build on
+            # this machine. That is for hand-written fixtures only, never fetched code.
+            raise ValueError(
+                f"{planned.task.id} was ingested from a repository; sandbox 'local' would "
+                "run its code on this machine. Use sandbox: docker."
+            )
         for profile in cfg.profiles:
             resolve_budget(cfg, profile, planned.task.id, ctx.store)  # LookupError if uncalibrated
         if planned.contaminated is not None:

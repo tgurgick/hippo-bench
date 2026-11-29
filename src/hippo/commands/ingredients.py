@@ -10,7 +10,7 @@ import typer
 from hippo.config import ModelRef
 from hippo.ingredients.estimate import estimate_ablate_usd, estimate_tag_usd, rough_tokens
 from hippo.ingredients.taxonomy import DEFAULT_TAXONOMY, load_taxonomy
-from hippo.llm.base import get_client
+from hippo.llm.base import BudgetExceeded, get_client
 
 
 def _confirm(worst: float, estimate_only: bool, yes: bool) -> None:
@@ -98,7 +98,11 @@ def command(
             ref = _model(provider, model, "a judge")
             worst = min(estimate_tag_usd(ref, taxonomy, rough_tokens(text)), max_cost)
             _confirm(worst, estimate_only, yes)
-            tags = tag_spec(text, taxonomy, get_client(ref.provider), ref.model, max_cost)
+            try:
+                tags = tag_spec(text, taxonomy, get_client(ref.provider), ref.model, max_cost)
+            except BudgetExceeded as e:
+                typer.echo(f"STOP  {e}")
+                raise typer.Exit(code=1) from e
         typer.echo(
             json.dumps(
                 {
@@ -124,20 +128,24 @@ def command(
     _confirm(worst, estimate_only, yes)
     # The fidelity gate needs a task's facts, which this command never reads. Variants
     # written here are drafts flagged fidelity_failed; the experiment pipeline runs the gate.
-    variants = ablate_format(
-        Store(store),
-        text,
-        format_name,
-        taxonomy,
-        get_client(ref.provider),
-        ref.model,
-        None,
-        "not_run",
-        budget_usd=max_cost,
-        ingredients=wanted,
-        max_retries=max_retries,
-        interface=interface.read_text() if interface else "",
-    )
+    try:
+        variants = ablate_format(
+            Store(store),
+            text,
+            format_name,
+            taxonomy,
+            get_client(ref.provider),
+            ref.model,
+            None,
+            "not_run",
+            budget_usd=max_cost,
+            ingredients=wanted,
+            max_retries=max_retries,
+            interface=interface.read_text() if interface else "",
+        )
+    except BudgetExceeded as e:
+        typer.echo(f"STOP  {e}")
+        raise typer.Exit(code=1) from e
     for v in variants:
         state = "ok" if v.tags_ok else "; ".join(v.problems)
         typer.echo(f"{v.format_id}: {v.attempts} attempt(s), tagger: {state}  {v.artifact_dir}")

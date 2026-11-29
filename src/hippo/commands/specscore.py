@@ -9,7 +9,7 @@ import typer
 from hippo.config import ExperimentConfig, ModelRef, load_config
 from hippo.degrade.manifest import load_manifest, read_bundle
 from hippo.degrade.scenario import approval_problem
-from hippo.llm.base import get_client
+from hippo.llm.base import BudgetExceeded, get_client
 from hippo.specscore.score import ALL_PARTS, estimate_specscore_usd, score_spec
 from hippo.store import Store
 from hippo.tasks import resolve_task
@@ -78,10 +78,15 @@ def command(
         if spent >= cfg.max_cost_usd:
             typer.echo(f"STOP  spend cap ${cfg.max_cost_usd:.2f} reached")
             raise typer.Exit(code=1)
-        score, path = score_spec(
-            text, bundle, manifest, lv, list(t.goals), list(t.facts), llm, cfg.judge, writer, s,
-            cfg.max_cost_usd - spent, weights=cfg.directive_handling_weights, parts=parts,
-        )  # fmt: skip
+        try:
+            score, path = score_spec(
+                text, bundle, manifest, lv, list(t.goals), list(t.facts), llm, cfg.judge,
+                writer, s, cfg.max_cost_usd - spent,
+                weights=cfg.directive_handling_weights, parts=parts,
+            )  # fmt: skip
+        except BudgetExceeded as e:
+            typer.echo(f"STOP  {e}")
+            raise typer.Exit(code=1) from e
         spent += score.cost_usd
         typer.echo(f"{lv} | {fmt} | {writer.model} | sample {sample}: {path}")
     typer.echo(f"spent: ${spent:,.2f}")

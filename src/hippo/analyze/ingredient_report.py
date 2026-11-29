@@ -102,10 +102,15 @@ def sections(rows: list[dict[str, Any]], out_dir: Path) -> list[tuple[str, str]]
     """
     import pandas as pd
 
-    # Builds only: a spec that was scored and never built (an authority-dose sample)
-    # carries tags too, but has no outcome to model.
+    # Regular builds only. A spec that was scored and never built (an authority-dose
+    # sample) has no outcome to model, and builds of dose variants belong to the dose
+    # analysis alone.
     tagged = [
-        r for r in rows if "tests" in r and (r.get("spec") or {}).get("ingredients") is not None
+        r
+        for r in rows
+        if "tests" in r
+        and not r.get("dose")
+        and (r.get("spec") or {}).get("ingredients") is not None
     ]
     out: list[tuple[str, str]] = []
     coef_rows: list[dict[str, Any]] = []

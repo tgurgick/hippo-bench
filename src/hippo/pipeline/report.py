@@ -146,11 +146,10 @@ def write_report(
         f"spent this run: ${ledger.spent_usd - ledger.carried_usd:.4f}  |  "
         f"spent on this pass so far: ${ledger.spent_usd:.4f} of ${ledger.cap_usd:.2f}\n\n"
         "Must-fact, should-fact and goal-implied rates are separate measures, and each "
-        "condition, track, ambiguity level and budget profile has its own rows. Nothing "
-        "here is combined. A hippo row's must-fact rate leaves out withheld facts.\n\n"
-        + summary_table(summary)
-        + "\n"
-        + gaps
+        "condition, track, ambiguity level and budget profile has its own rows; no measure "
+        "is combined with another. A row is the mean over its builds: seeds, and for hippo "
+        "rows also scenarios, writers and dose speakers. A hippo row's must-fact rate "
+        "leaves out withheld facts.\n\n" + summary_table(summary) + "\n" + gaps
     )
     if built:
         from hippo.analyze.report import build_report

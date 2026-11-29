@@ -54,11 +54,18 @@ def clean_rate_like(clean: Row, hippo: Row) -> float | None:
 
 
 def builds(rows: list[Row], condition: str, *, dose: bool = False) -> list[Row]:
-    """The condition's builds. Builds of authority-dose variants are left out unless
-    ``dose`` is set: they belong to the dose analysis alone, and ``no_spec`` and the
-    clean condition have no counterpart to them."""
+    """The condition's standard-budget builds.
+
+    Tight-budget builds measure prioritization, a different family, so no HiPPO table
+    reads them; they appear in the run summary on their own rows. Builds of
+    authority-dose variants are left out unless ``dose`` is set: they belong to the dose
+    analysis alone, and ``no_spec`` and the clean condition have no counterpart to them.
+    """
     return [
         r
         for r in rows
-        if is_build(r) and r.get("condition", "clean") == condition and (dose or not r.get("dose"))
+        if is_build(r)
+        and is_standard(r)
+        and r.get("condition", "clean") == condition
+        and (dose or not r.get("dose"))
     ]

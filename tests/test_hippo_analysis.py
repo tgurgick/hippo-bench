@@ -429,3 +429,16 @@ def test_spec_score_tables_count_each_written_spec_once(tmp_path: Path) -> None:
             assert banned not in head.lower()
     report = [t for t, _ in sections(rows, tmp_path)]
     assert "Spec score: Decision recall" in report
+
+
+def test_hippo_tables_never_read_tight_budget_or_dose_builds() -> None:
+    """Tight builds are another family and dose builds another analysis (STANDARDS 3.1)."""
+    from hippo.analyze.hippo_rows import builds
+
+    def row(**extra: object) -> dict[str, object]:
+        return {"tests": {}, "condition": "hippo", "format": "prfaq"} | extra
+
+    rows = [row(), row(budget_profile="tight"), row(dose=True), row(condition="clean")]
+    assert builds(rows, "hippo") == [rows[0]]
+    assert builds(rows, "hippo", dose=True) == [rows[0], rows[2]]
+    assert builds(rows, "clean") == [rows[3]]

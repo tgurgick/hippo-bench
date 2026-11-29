@@ -11,6 +11,7 @@ from collections.abc import Iterable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from hippo.analyze.hippo_rows import row_must_rate
 from hippo.analyze.swirl import cell_swirl
 
 if TYPE_CHECKING:
@@ -26,10 +27,13 @@ CELL_KEYS = (
     "track",
     "format",
     "writer",
+    "builder",
     "model",
     "budget_profile",
     "level",
     "scenario",
+    "dose_speaker",
+    "dose_force",
 )
 _DEFAULTS = {"condition": "clean", "track": "format", "budget_profile": "standard"}
 _CELL_MEANS = (
@@ -63,10 +67,16 @@ def flatten(row: Row) -> Row:
         out[key] = row.get(key) or default
     for key in ("level", "scenario", "writer", "exit_reason"):
         out[key] = row.get(key)
+    # Builds of authority-dose variants get their own cells, one per speaker and force.
+    dosed = bool(row.get("dose"))
+    out["dose_speaker"] = row.get("speaker") if dosed else None
+    out["dose_force"] = row.get("force") if dosed else None
 
     out["tests_pass_rate"] = dig(row, "tests", "pass_rate")
-    for priority in ("must", "should", "could"):
+    for priority in ("should", "could"):
         out[f"{priority}_pass_rate"] = dig(row, "facts", priority, "pass_rate")
+    # A hippo build's must-fact rate leaves out the facts its scenario withholds.
+    out["must_pass_rate"] = row_must_rate(row) if "facts" in row else None
     out["goal_implied_pass_rate"] = dig(row, "goal_implied", "pass_rate")
     for category, tally in sorted((dig(row, "facts", "by_category") or {}).items()):
         out[f"cat_{category}_pass_rate"] = (tally or {}).get("pass_rate")

@@ -68,7 +68,10 @@ def test_toy_full_runs_every_clean_feature_in_docker(tmp_path, monkeypatch):
     assert (done["built"], done["graded"]) == (42, 42)
     report = store.root / "reports" / "toy-full" / "main"
     markdown = (report / "report.md").read_text()
-    assert "## Swirl" in markdown and "## Changeability" in markdown
+    # PLAN M6's exit: the report covers all six dev-cycle families, each on its own.
+    for family in ("Quality", "Goal clarity", "Prioritization", "Swirl", "Efficiency"):
+        assert f"## {family}" in markdown, family
+    assert "## Changeability" in markdown
     assert len((report / "results.jsonl").read_text().splitlines()) == 42
     assert "composite" not in json.dumps(rows)
     # A second run finds everything in the store.
